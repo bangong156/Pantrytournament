@@ -131,3 +131,18 @@ test('Seri B qualifies eight distinct teams in every supported format',async()=>
   assert.deepEqual([b[6].team1_source_code,b[6].team2_source_code],['B-SF-1','B-SF-2']);
  }
 });
+
+test('four groups of three send eight teams to Seri A and four third-place teams to Seri B semifinals',async()=>{
+ const {buildSeriesB}=await import('../knockout-engine.js');
+ const groups=standings(4),result=qualify(groups);
+ const a=buildBracket(result),b=buildSeriesB(result,a.length);
+ assert.equal(a.length,7);
+ assert.deepEqual(result.qualifiers.map(team=>team.team_id).sort(),['A1','A2','B1','B2','C1','C2','D1','D2']);
+ assert.deepEqual(b.map(match=>match.stage),['semifinal','semifinal','final']);
+ assert.deepEqual(b.slice(0,2).flatMap(match=>[match.team1_id,match.team2_id]),['A3','D3','B3','C3']);
+ assert.deepEqual([b[2].team1_source_code,b[2].team2_source_code],['B-SF-1','B-SF-2']);
+ assert.match(publicBracket([...a,...b],{}),/Seri B/);
+
+ groups[0].rows.push({id:'A4',name:'A4',w:0,diff:-15,pf:5});
+ assert.throws(()=>buildSeriesB(qualify(groups),a.length),/cần đủ 8 đội/);
+});

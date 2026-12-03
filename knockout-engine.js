@@ -117,8 +117,10 @@ export async function knockoutRPC(client,event,name,args={}){
 export function buildSeriesB(result, offset) {
   const count = result.group_count;
   if (count < 4 || count > 8) throw new Error('Seri A/B hỗ trợ từ 4 đến 8 bảng.');
+  const standings = result.snapshot.standings;
+  const teamCount = count === 4 && standings.every(group => group.rows.length === 3) ? 4 : 8;
   const qualified = new Set(result.qualifiers.map(team => team.team_id));
-  const candidates = result.snapshot.standings.flatMap(group => group.rows.map((row, i) => ({
+  const candidates = standings.flatMap(group => group.rows.map((row, i) => ({
     ...row, group_position:i+1
   }))).filter(row => !qualified.has(row.team_id));
   const ranked = position => candidates.filter(row => row.group_position === position)
@@ -127,7 +129,7 @@ export function buildSeriesB(result, offset) {
   const fourths = ranked(4).slice(0,count === 6 ? 6 : 4);
   const teams = [...thirds,...fourths];
   if (count === 6) teams.push(...ranked(5).slice(0,8-teams.length));
-  if (teams.length !== 8) throw new Error('Seri B cần đủ 8 đội theo điều lệ. Hiện có '+teams.length+' đội đủ điều kiện.');
+  if (teams.length !== teamCount) throw new Error('Seri B cần đủ '+teamCount+' đội theo điều lệ. Hiện có '+teams.length+' đội đủ điều kiện.');
   const nodes = [];
   const add = (stage, code, slots) => {
     for(let i=0;i<slots.length;i+=2) {
@@ -137,8 +139,9 @@ export function buildSeriesB(result, offset) {
         team1_source_code:left.source??null,team2_source_code:right.source??null});
     }
   };
-  add('quarterfinal','QF',teams.slice(0,4).flatMap((team,i)=>[team,teams[7-i]]));
-  add('semifinal','SF',nodes.map(node=>({source:node.match_code})));
-  add('final','F',nodes.slice(4).map(node=>({source:node.match_code})));
+  const seededPairs = teams.slice(0,teamCount/2).flatMap((team,i)=>[team,teams[teamCount-1-i]]);
+  if (teamCount === 8) add('quarterfinal','QF',seededPairs);
+  add('semifinal','SF',nodes.length ? nodes.map(node=>({source:node.match_code})) : seededPairs);
+  add('final','F',nodes.slice(-2).map(node=>({source:node.match_code})));
   return nodes;
 }
