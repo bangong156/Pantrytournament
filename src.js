@@ -647,7 +647,7 @@ async function workspace(id,tab='overview',eventId=null){
   const tournament=t;t={...t,format:activeEvent.format,status:activeEvent.status,expected_team_count:activeEvent.expected_team_count};currentTournament=t;
   const {data:teams}=await db.from('teams').select('*').eq('tournament_id',id).order('registration_order');
   if(epoch!==renderEpoch)return;
-  app.innerHTML=`<header class="workspace-header"><div><button class="ghost" id="back">← Dashboard</button>${pantryLogoMarkup('pantry-logo-small')}<b>${esc(t.name)} → ${esc(activeEvent.name)}</b></div><div>${t.format==='mlp'?'MLP':'ĐÁNH ĐÔI'} · ${esc(t.start_date)}</div></header><main class="wrap ${tab==='matches'?'match-control-page':''}">${competitionEventCards(tournament)}<div class="workspace"><aside>${navButton('overview','Tổng quan',tab)}${navButton('info','Thông tin giải',tab)}${navButton('teams','VĐV / Đội',tab)}${navButton('groups','Chia bảng',tab)}${canOperate(id)?navButton('checkin','CHECK-IN',tab)+navButton('control','ĐIỀU HÀNH',tab):''}${navButton('matches','Trận đấu',tab)}${navButton('standings','BXH',tab)}${navButton('referees','Trọng tài',tab)}${navButton('knockout','Knockout',tab)}${navButton('awards','🏆 Vinh danh',tab)}</aside><section id="workcontent"></section></div></main><div id="modal"></div>`;
+  app.innerHTML=`<header class="workspace-header"><div><button class="ghost" id="back">← Dashboard</button>${pantryLogoMarkup('pantry-logo-small')}<b>${esc(t.name)} → ${esc(activeEvent.name)}</b></div><div>${t.format==='mlp'?'MLP':'ĐÁNH ĐÔI'} · ${esc(t.start_date)}</div></header><main class="wrap ${tab==='matches'?'match-control-page':''}">${competitionEventCards(tournament)}<div class="workspace"><aside>${navButton('overview','Tổng quan',tab)}${navButton('info','Thông tin giải',tab)}${navButton('teams','VĐV / Đội',tab)}${activeEvent.consolation_of?'':navButton('groups','Chia bảng',tab)}${canOperate(id)?navButton('checkin','CHECK-IN',tab)+navButton('control','ĐIỀU HÀNH',tab):''}${navButton('matches','Trận đấu',tab)}${navButton('standings','BXH',tab)}${navButton('referees','Trọng tài',tab)}${navButton('knockout','Knockout',tab)}${navButton('awards','🏆 Vinh danh',tab)}</aside><section id="workcontent"></section></div></main><div id="modal"></div>`;
   document.querySelector('#back').onclick=dashboard;
   bindCompetitionEvents(tournament,tab);
   document.querySelectorAll('aside button[data-tab]').forEach(b=>b.onclick=()=>workspace(id,b.dataset.tab));
@@ -1629,7 +1629,78 @@ function refereeCodeModal(tid,g){
 }
 
 async function renderStandings(tid){const epoch=renderEpoch;let data=await standingsData(tid);if(epoch!==renderEpoch)return;startLive(`admin:standings:${tid}`,()=>renderStandings(tid));document.querySelector('#workcontent').innerHTML=`<small>BXH</small><h1>${esc(currentTournament.name)}</h1>${data.map(x=>`<div class="panel standings"><h2>Bảng ${esc(x.group.name)}</h2><table><tr><th>#</th><th>Đội</th><th>Trận</th><th>W</th><th>L</th><th>+</th><th>-</th><th>+/-</th></tr>${x.rows.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.name)}</td><td>${r.p}</td><td>${r.w}</td><td>${r.l}</td><td>${r.pf}</td><td>${r.pa}</td><td>${r.diff>0?'+':''}${r.diff}</td></tr>`).join('')}</table></div>`).join('')||'<div class="panel">Chưa chia bảng.</div>'}`}
-async function renderKnockout(tid){const epoch=renderEpoch,event={...activeEvent};await renderManagedKnockout({client:supabase,event,canReplaceTeam:String(profile?.role||'').toLowerCase()==='admin',host:document.querySelector('#workcontent'),standingsData:()=>standingsData(tid),isCurrent:()=>epoch===renderEpoch&&activeEvent?.id===event.id,mountCourt:(host,match,db)=>mountCourtSelect(host,match,db,tid),mountLive:matches=>{
+function mountConsolation(host,event,isCurrent){
+ const tid=event.tournament_id;
+ if(!canOperate(tid)||event.format!=='doubles')return;
+ const related=tournamentEvents.find(item=>event.consolation_of?item.id===event.consolation_of:item.consolation_of===event.id);
+ if(related){
+  host.innerHTML=`<div class="toolbar"><button type="button" class="secondary">${event.consolation_of?'Về nhánh chính':'Mở giải phụ'}</button></div>`;
+  host.querySelector('button').onclick=()=>workspace(tid,'knockout',related.id);
+  return;
+ }
+ if(event.consolation_of)return;
+ host.innerHTML='<div class="toolbar"><button type="button" class="secondary">＋ Tạo giải phụ</button></div>';
+ const trigger=host.querySelector('button');
+ trigger.onclick=async()=>{
+  const modal=document.querySelector('#modal');
+  modal.innerHTML=`<div class="overlay"><form class="modal" role="dialog" aria-modal="true" aria-labelledby="consolationTitle">
+   <div class="modalhead"><h2 id="consolationTitle">Tạo giải phụ</h2><button type="button" class="x" aria-label="Đóng">×</button></div>
+   <label>Bắt đầu từ<select name="round"><option value="quarterfinal">Tứ kết · 8 đội</option><option value="semifinal">Bán kết · 4 đội</option></select></label>
+   <p data-consolation-status role="status">Đang tải các đội đã bị loại…</p>
+   <div data-consolation-pairs></div>
+   <button class="wide" type="submit" disabled>Tạo giải phụ</button>
+   <p role="alert"></p>
+  </form></div>`;
+  const form=modal.querySelector('form'),close=form.querySelector('.x');
+  const round=form.elements.round,submit=form.querySelector('[type=submit]'),pairs=form.querySelector('[data-consolation-pairs]');
+  const status=form.querySelector('[role=status]'),errorBox=form.querySelector('[role=alert]');
+  const request=(name,args={})=>supabase.rpc(name,{p_event:event.id,...args}).setHeader('x-client-info',`pantry-event/${event.id}`);
+  close.onclick=()=>{modal.innerHTML='';trigger.focus()};
+  round.focus();
+  try{
+   const {data:teams,error}=await request('pantry_consolation_pool');
+   if(!isCurrent()||!form.isConnected)return;
+   if(error)throw error;
+   const selected=()=>[...pairs.querySelectorAll('select')].map(select=>select.value);
+   const validate=()=>{
+    const ids=selected();
+    for(const select of pairs.querySelectorAll('select')){
+     for(const option of select.options)option.disabled=option.value!==''&&option.value!==select.value&&ids.includes(option.value);
+    }
+    submit.disabled=ids.length===0||ids.some(id=>!id)||new Set(ids).size!==ids.length;
+   };
+   const render=()=>{
+    const count=round.value==='quarterfinal'?8:4;
+    pairs.replaceChildren();
+    errorBox.textContent='';
+    status.textContent=teams.length>=count?`Có ${teams.length} đội đủ điều kiện. Chọn ${count} đội theo từng cặp đấu.`:
+      `Hiện có ${teams.length}/${count} đội đã bị loại. Danh sách sẽ có thêm đội sau khi chốt nhánh chính hoặc ghi nhận kết quả Knockout.`;
+    if(teams.length>=count){
+     const options=teams.map(team=>`<option value="${esc(team.id)}">${esc(team.name)} · ${esc(team.reason)}</option>`).join('');
+     pairs.innerHTML=Array.from({length:count/2},(_,i)=>`<fieldset><legend>${round.value==='quarterfinal'?'Tứ kết':'Bán kết'} ${i+1}</legend>
+      ${[1,2].map(side=>`<label>Đội ${side}<select name="match${i}side${side}"><option value="">Chọn đội</option>${options}</select></label>`).join('')}</fieldset>`).join('');
+    }
+    validate();
+   };
+   round.onchange=render;pairs.onchange=validate;render();
+   form.onsubmit=async e=>{
+    e.preventDefault();
+    if(!isCurrent()||submit.disabled)return;
+    const teamIds=selected();
+    const inputs=form.querySelectorAll('button,select');
+    inputs.forEach(input=>input.disabled=true);
+    errorBox.textContent='';
+    try{
+     const {data,error}=await request('pantry_create_consolation',{p_round:round.value,p_team_ids:teamIds});
+     if(error)throw error;
+     if(isCurrent()&&form.isConnected){modal.innerHTML='';await workspace(tid,'knockout',data)}
+    }catch(error){errorBox.textContent=error.message;inputs.forEach(input=>input.disabled=false);validate()}
+   };
+  }catch(error){errorBox.textContent=error.message;status.textContent=''}
+ };
+}
+
+async function renderKnockout(tid){const epoch=renderEpoch,event={...activeEvent};await renderManagedKnockout({client:supabase,event,canReplaceTeam:String(profile?.role||'').toLowerCase()==='admin',host:document.querySelector('#workcontent'),standingsData:()=>standingsData(tid),mountConsolation:host=>mountConsolation(host,event,()=>epoch===renderEpoch&&activeEvent?.id===event.id),isCurrent:()=>epoch===renderEpoch&&activeEvent?.id===event.id,mountCourt:(host,match,db)=>mountCourtSelect(host,match,db,tid),mountLive:matches=>{
   if(epoch!==renderEpoch||activeEvent?.id!==event.id)return;
   if(canOperate(tid))for(const match of matches){
     const card=document.querySelector(`#workcontent [data-knockout-match="${match.id}"]`);if(!card)continue;

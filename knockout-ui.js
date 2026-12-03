@@ -167,8 +167,9 @@ function bindPosters(root, scope, matches, names, eventName) {
   button.onclick=()=>openKnockoutPoster(series?matches.filter(match=>match.match_code.startsWith('B-')===(series==='B')):matches,names,series?eventName+' · Seri '+series:eventName);
  });
 }
-export async function renderManagedKnockout({client,event,host,standingsData,isCurrent,mountCourt,mountLive=()=>{},canReplaceTeam=false}){
+export async function renderManagedKnockout({client,event,host,standingsData,isCurrent,mountCourt,mountLive=()=>{},canReplaceTeam=false,mountConsolation}){
   const db=competitionClient(client,event),rpc=(name,args)=>knockoutRPC(client,event,name,args);
+  const refresh=()=>renderManagedKnockout({client,event,host,standingsData,isCurrent,mountCourt,mountLive,canReplaceTeam,mountConsolation});
   host.innerHTML='<p>Đang tải Knockout…</p>';
   try{
     const [decisionResult,matchResult,teamResult]=await Promise.all([
@@ -180,11 +181,13 @@ export async function renderManagedKnockout({client,event,host,standingsData,isC
     for(const r of [decisionResult,matchResult,teamResult])if(r.error)throw r.error;
     const decision=decisionResult.data,matches=matchResult.data||[],names=Object.fromEntries((teamResult.data||[]).map(t=>[t.id,t.name]));
     const managed=decision?.state==='generated',started=decision?.started_at||matches.some(m=>['playing','completed'].includes(m.status)||m.started_at||m.completed_at||m.team1_score!==null||m.team2_score!==null);
-    host.innerHTML=`<small>KNOCKOUT</small><h1>${esc(event.name)}</h1><div class="panel" id="koControls"></div>${matches.length?`<div class="ko-export-actions">${posterButtons(matches,'saved','XUẤT ẢNH NHÁNH')}</div>`:''}${publicBracket(matches,names,{admin:true})}<div id="koPreview"></div>`;
-    const controls=host.querySelector('#koControls');bindPosters(host,'saved',matches,names,event.name);
+    host.innerHTML=`<small>KNOCKOUT</small><h1>${esc(event.name)}</h1><div id="koConsolation"></div><div class="panel" id="koControls"></div>${matches.length?`<div class="ko-export-actions">${posterButtons(matches,'saved','XUẤT ẢNH NHÁNH')}</div>`:''}${publicBracket(matches,names,{admin:true})}<div id="koPreview"></div>`;
+    const controls=host.querySelector('#koControls');
+    mountConsolation?.(host.querySelector('#koConsolation'));
+    bindPosters(host,'saved',matches,names,event.name);
     // Preserve existing court control; scoring is only exposed for managed doubles.
     for(const m of matches){const card=host.querySelector(`[data-knockout-match="${m.id}"]`);if(!card)continue;mountCourt(card,m,db);
-      if(canReplaceTeam&&managed&&m.status==='scheduled'&&!m.started_at&&!m.completed_at&&m.team1_score==null&&m.team2_score==null){
+      if(canReplaceTeam&&!event.consolation_of&&managed&&m.status==='scheduled'&&!m.started_at&&!m.completed_at&&m.team1_score==null&&m.team2_score==null){
         card.querySelectorAll('.knockout-team > span').forEach((label,i)=>{
           const side=i+1,previous=m[`team${side}_id`];
           if(!previous)return;
@@ -213,7 +216,7 @@ export async function renderManagedKnockout({client,event,host,standingsData,isC
               try{
                 await rpc('pantry_knockout_replace_team',{p_match:m.id,p_side:side,p_previous:previous,p_replacement:select.value});
                 overlay.remove();
-                if(isCurrent())await renderManagedKnockout({client,event,host,standingsData,isCurrent,mountCourt,mountLive,canReplaceTeam});
+                if(isCurrent())await refresh();
               }catch(error){feedback.textContent=error.message;save.disabled=close.disabled=select.disabled=false;}
             };
           };
@@ -245,7 +248,7 @@ export async function renderManagedKnockout({client,event,host,standingsData,isC
             try{
               await rpc('pantry_knockout_score',{p_match:m.id,p_expected_revision:decision.revision,p_expected_score_version:m.score_version,p_score1:scores[0],p_score2:scores[1]});
               overlay.remove();
-              if(isCurrent())await renderManagedKnockout({client,event,host,standingsData,isCurrent,mountCourt,mountLive,canReplaceTeam});
+              if(isCurrent())await refresh();
             }catch(error){errorBox.textContent=error.message;buttons.forEach(button=>button.disabled=false)}
           };
         };
@@ -259,13 +262,14 @@ export async function renderManagedKnockout({client,event,host,standingsData,isC
           }
           if(scores[0]===scores[1]){errorBox.textContent='Trận knockout không được hòa. Vui lòng nhập tỉ số xác định đội thắng.';return}
           b.disabled=true;
-          try{await rpc('pantry_knockout_score',{p_match:m.id,p_expected_revision:decision.revision,p_expected_score_version:m.score_version,p_score1:scores[0],p_score2:scores[1]});if(isCurrent())await renderManagedKnockout({client,event,host,standingsData,isCurrent,mountCourt,mountLive})}
+          try{await rpc('pantry_knockout_score',{p_match:m.id,p_expected_revision:decision.revision,p_expected_score_version:m.score_version,p_score1:scores[0],p_score2:scores[1]});if(isCurrent())await refresh()}
           catch(error){form.querySelector('[role=alert]').textContent=error.message}finally{b.disabled=false}
         };
       }
     }
     mountLive(managed&&event.format==='doubles'?matches.filter(m=>m.team1_id&&m.team2_id):[]);
     if(event.format!=='doubles'){controls.textContent='MLP knockout chưa được bật. MLP hiện tại tiếp tục hoạt động như trước.';return}
+    if(event.consolation_of){controls.remove();return}
     if(started){controls.textContent='Knockout đã bắt đầu. Không thể tạo lại nhánh.';return}
     if(matches.length&&!managed){controls.textContent='Nhánh cũ chưa được quản lý. Không tự động thay thế hoặc nhận nhánh cũ.';return}
     // Save symbolic group pairings before round-robin results exist.
@@ -390,7 +394,7 @@ export async function renderManagedKnockout({client,event,host,standingsData,isC
             try{
               // Regeneration persists changed draws with the new graph atomically.
               await rpc('pantry_knockout_generate',{p_expected_revision:revision,p_confirm_regeneration:managed,p_snapshot:result.snapshot,p_nodes:nodes});
-              if(isCurrent())await renderManagedKnockout({client,event,host,standingsData,isCurrent,mountCourt,mountLive,canReplaceTeam});
+              if(isCurrent())await refresh();
             }catch(error){preview.querySelector('#koError').textContent=error.message;generate.disabled=false}
           };
         };paint();
