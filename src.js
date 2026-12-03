@@ -954,7 +954,7 @@ function bindRosterFees(db,tournamentId,teams,epoch){
   });
 }
 
-async function renderTeams(t,teams){const db=competitionClient(supabase,activeEvent);const {data:startState,error:startError}=await supabase.from('tournament_events').select('is_started').eq('id',activeEvent.id).single();if(startError)throw startError;const isStarted=startState?.is_started===true;const epoch=renderEpoch;const {data:members}=await db.from('team_members').select('team_id,player_id,slot_order').in('team_id',teams.map(x=>x.id).length?teams.map(x=>x.id):['00000000-0000-0000-0000-000000000000']);const pids=[...new Set((members||[]).map(x=>x.player_id))];const {data:players}=pids.length?await supabase.from('players').select('id,full_name').in('id',pids):{data:[]};const pm=Object.fromEntries((players||[]).map(x=>[x.id,x]));const {data:flags}=pids.length?await supabase.from('player_flags').select('*').in('player_id',pids).eq('active',true):{data:[]};const fm={};(flags||[]).forEach(f=>(fm[f.player_id]??=[]).push(f));if(epoch!==renderEpoch)return;document.querySelector('#workcontent').innerHTML=`<small>VĐV / ĐỘI</small><h1>${esc(t.name)}</h1><div class="panel"><div class="toolbar"><button id="toggleEventStart" class="${isStarted?'danger':'secondary'}">${isStarted?'⏸ GIẢI ĐANG BẮT ĐẦU · TẮT':'▶ BẮT ĐẦU GIẢI'}</button><button id="addTeam">＋ Thêm đội</button><button class="secondary" id="goImport">Import thêm Excel</button>${teams.length?`<button class="danger" id="clearAllTeams" ${isStarted?'disabled title="Giải đã bắt đầu"':''}>Xóa tất cả đội</button>`:''}</div><div class="roster-paste"><h3>Dán danh sách đội / VĐV</h3><p>${t.format==='mlp'?'Mỗi dòng: Tên đội [Tab] VĐV 1 [Tab] VĐV 2... (theo số thành viên MLP).':'Mỗi dòng một cặp: Nguyễn Văn A - Trần Văn B. Hoặc dán 2 cột từ Excel (cách nhau bằng Tab).'}</p><textarea id="pasteRoster" rows="6" placeholder="${t.format==='mlp'?'Đội A\\tVĐV 1\\tVĐV 2\\tVĐV 3\\tVĐV 4':'Nguyễn Văn A - Trần Văn B\\nLê Văn C - Phạm Văn D'}"></textarea><div class="roster-paste-actions"><button id="pastePreview">Xem trước danh sách</button></div><div id="pasteResult" role="status"></div></div>${teams.map((team,i)=>{let ms=(members||[]).filter(m=>m.team_id===team.id).sort((a,b)=>a.slot_order-b.slot_order);return `<div class="team-line">${teamPosterUrl(team.poster_path,team.id)?`<img class="team-poster-admin" src="${esc(teamPosterUrl(team.poster_path,team.id))}" alt="Poster ${esc(team.name)}" loading="lazy">`:''}<div><b>${i+1}. ${esc(team.name||ms.map(m=>pm[m.player_id]?.full_name).join(' - '))}</b><div>${ms.map(m=>{let fs=fm[m.player_id]||[];return `${esc(pm[m.player_id]?.full_name||'')} ${fs.map(f=>`<span class="badge flag-${f.level}" title="${esc(f.note)}">${f.level==='out_of_level'?'OUT TRÌNH':f.level==='warning'?'CẢNH BÁO':'THEO DÕI'}</span>`).join(' ')}`}).join(' · ')}</div></div><div class="actions">${canOperate(t.id)?`<label class="ops-fee-toggle"><input type="checkbox" data-roster-fee="${esc(team.id)}" aria-label="Đã đóng lệ phí: ${esc(team.name)}" ${team.fee_paid?'checked':''}> Đã đóng lệ phí</label>`:''}<button class="secondary uploadteam" data-team="${team.id}">📷 Poster</button><button class="secondary editteam" data-team="${team.id}">✎ Edit đội</button><button class="secondary flagbtn" data-team="${team.id}">⚑ Note</button><button class="danger delteam" data-id="${team.id}">Xóa</button></div></div>`}).join('')||'<p>Chưa có đội.</p>'}</div>`;bindRosterFees(db,t.id,teams,epoch);document.querySelector('#toggleEventStart').onclick=async()=>{const b=document.querySelector('#toggleEventStart'),next=!isStarted;if(!confirm(next?'Bắt đầu giải? Hệ thống sẽ khóa xóa tất cả đội.':'Tắt trạng thái bắt đầu? Chỉ được tắt khi chưa có trận đấu hoặc kết quả.'))return;b.disabled=true;const {error}=await supabase.rpc('pantry_set_event_started',{p_event:activeEvent.id,p_started:next});if(error){alert(error.message);b.disabled=false;return}if(epoch===renderEpoch)await workspace(t.id,'teams')};document.querySelector('#goImport').onclick=()=>workspace(t.id,'overview');document.querySelector('#clearAllTeams')?.addEventListener('click',async()=>{
+async function renderTeams(t,teams){const db=competitionClient(supabase,activeEvent);const {data:startState,error:startError}=await supabase.from('tournament_events').select('is_started').eq('id',activeEvent.id).single();if(startError)throw startError;const isStarted=startState?.is_started===true;const epoch=renderEpoch;const {data:members}=await db.from('team_members').select('team_id,player_id,slot_order').in('team_id',teams.map(x=>x.id).length?teams.map(x=>x.id):['00000000-0000-0000-0000-000000000000']);const pids=[...new Set((members||[]).map(x=>x.player_id))];const {data:players}=pids.length?await supabase.from('players').select('id,full_name').in('id',pids):{data:[]};const pm=Object.fromEntries((players||[]).map(x=>[x.id,x]));const {data:flags}=pids.length?await supabase.from('player_flags').select('*').in('player_id',pids).eq('active',true):{data:[]};const fm={};(flags||[]).forEach(f=>(fm[f.player_id]??=[]).push(f));if(epoch!==renderEpoch)return;document.querySelector('#workcontent').innerHTML=`<small>VĐV / ĐỘI</small><h1>${esc(t.name)}</h1><div class="panel"><div class="toolbar"><button id="toggleEventStart" class="${isStarted?'danger':'secondary'}">${isStarted?'⏸ GIẢI ĐANG BẮT ĐẦU · TẮT':'▶ BẮT ĐẦU GIẢI'}</button><button id="addTeam">＋ Thêm đội</button>${t.format!=='mlp'&&canOperate(t.id)?'<button class="secondary" id="blindDraw">Xé Túi Mù</button>':''}<button class="secondary" id="goImport">Import thêm Excel</button>${teams.length?`<button class="danger" id="clearAllTeams" ${isStarted?'disabled title="Giải đã bắt đầu"':''}>Xóa tất cả đội</button>`:''}</div><div class="roster-paste"><h3>Dán danh sách đội / VĐV</h3><p>${t.format==='mlp'?'Mỗi dòng: Tên đội [Tab] VĐV 1 [Tab] VĐV 2... (theo số thành viên MLP).':'Mỗi dòng một cặp: Nguyễn Văn A - Trần Văn B. Hoặc dán 2 cột từ Excel (cách nhau bằng Tab).'}</p><textarea id="pasteRoster" rows="6" placeholder="${t.format==='mlp'?'Đội A\\tVĐV 1\\tVĐV 2\\tVĐV 3\\tVĐV 4':'Nguyễn Văn A - Trần Văn B\\nLê Văn C - Phạm Văn D'}"></textarea><div class="roster-paste-actions"><button id="pastePreview">Xem trước danh sách</button></div><div id="pasteResult" role="status"></div></div>${teams.map((team,i)=>{let ms=(members||[]).filter(m=>m.team_id===team.id).sort((a,b)=>a.slot_order-b.slot_order);return `<div class="team-line">${teamPosterUrl(team.poster_path,team.id)?`<img class="team-poster-admin" src="${esc(teamPosterUrl(team.poster_path,team.id))}" alt="Poster ${esc(team.name)}" loading="lazy">`:''}<div><b>${i+1}. ${esc(team.name||ms.map(m=>pm[m.player_id]?.full_name).join(' - '))}</b><div>${ms.map(m=>{let fs=fm[m.player_id]||[];return `${esc(pm[m.player_id]?.full_name||'')} ${fs.map(f=>`<span class="badge flag-${f.level}" title="${esc(f.note)}">${f.level==='out_of_level'?'OUT TRÌNH':f.level==='warning'?'CẢNH BÁO':'THEO DÕI'}</span>`).join(' ')}`}).join(' · ')}</div></div><div class="actions">${canOperate(t.id)?`<label class="ops-fee-toggle"><input type="checkbox" data-roster-fee="${esc(team.id)}" aria-label="Đã đóng lệ phí: ${esc(team.name)}" ${team.fee_paid?'checked':''}> Đã đóng lệ phí</label>`:''}<button class="secondary uploadteam" data-team="${team.id}">📷 Poster</button><button class="secondary editteam" data-team="${team.id}">✎ Edit đội</button><button class="secondary flagbtn" data-team="${team.id}">⚑ Note</button><button class="danger delteam" data-id="${team.id}">Xóa</button></div></div>`}).join('')||'<p>Chưa có đội.</p>'}</div>`;bindRosterFees(db,t.id,teams,epoch);document.querySelector('#blindDraw')?.addEventListener('click',()=>blindDrawModal(t,db,epoch,players||[]));document.querySelector('#toggleEventStart').onclick=async()=>{const b=document.querySelector('#toggleEventStart'),next=!isStarted;if(!confirm(next?'Bắt đầu giải? Hệ thống sẽ khóa xóa tất cả đội.':'Tắt trạng thái bắt đầu? Chỉ được tắt khi chưa có trận đấu hoặc kết quả.'))return;b.disabled=true;const {error}=await supabase.rpc('pantry_set_event_started',{p_event:activeEvent.id,p_started:next});if(error){alert(error.message);b.disabled=false;return}if(epoch===renderEpoch)await workspace(t.id,'teams')};document.querySelector('#goImport').onclick=()=>workspace(t.id,'overview');document.querySelector('#clearAllTeams')?.addEventListener('click',async()=>{
 
  if(!teams.length||isStarted)return;
  if(!confirm(`Xóa toàn bộ ${teams.length} đội, bảng và lịch chưa thi đấu của nội dung "${t.name}"? Không thể hoàn tác. Nếu có kết quả, hệ thống sẽ từ chối.`))return;
@@ -982,9 +982,7 @@ async function renderTeams(t,teams){const db=competitionClient(supabase,activeEv
     for(const row of rows){
      if(epoch!==renderEpoch)throw Error('Đã đổi trang, dừng import.');
      const players=[];for(let i=0;i<row.names.length;i++)players.push(await getOrCreatePlayer(row.names[i],t.format==='mlp'?slots.data?.[i]?.gender:null));
-     const {data:team,error}=await db.from('teams').insert({tournament_id:t.id,name:row.name}).select().single();if(error)throw error;
-     const {error:memberError}=await db.from('team_members').insert(players.map((p,i)=>({team_id:team.id,player_id:p.id,slot_order:i+1})));
-     if(memberError){await db.from('teams').delete().eq('id',team.id);throw memberError}
+     await insertRosterTeam(db,row.name,players);
      count++;status.textContent=`Đã thêm ${count}/${rows.length} đội…`;
     }
     if(epoch===renderEpoch)await workspace(t.id,'teams');
@@ -992,6 +990,140 @@ async function renderTeams(t,teams){const db=competitionClient(supabase,activeEv
   };
  }catch(e){area.textContent=e.message}
 };document.querySelector('#addTeam').onclick=()=>addTeamModal(t);document.querySelectorAll('.uploadteam').forEach(b=>b.onclick=async()=>{const team=teams.find(x=>x.id===b.dataset.team);if(!team)return;const input=document.createElement('input');input.type='file';input.accept='image/jpeg,image/png,image/webp';input.onchange=async()=>{const file=input.files?.[0];if(!file)return;if(file.size>8*1024*1024)return alert('Poster tối đa 8 MB.');if(!['image/jpeg','image/png','image/webp'].includes(file.type))return alert('Chỉ hỗ trợ JPG, PNG, WebP.');b.disabled=true;b.textContent='Đang tải ảnh…';try{const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';const path=team.id+'/'+crypto.randomUUID().replaceAll('-','')+'.'+ext;const {error:uploadError}=await supabase.storage.from('pantry-team-posters').upload(path,file,{contentType:file.type,upsert:false});if(uploadError)throw uploadError;const {error:saveError}=await supabase.rpc('pantry_set_team_poster',{p_team:team.id,p_path:path});if(saveError)throw saveError;if(epoch===renderEpoch)await workspace(t.id,'teams')}catch(error){alert('Không thể tải poster: '+error.message);b.disabled=false;b.textContent='📷 Poster'}};input.click()});document.querySelectorAll('.delteam').forEach(b=>b.onclick=async()=>{if(confirm('Xóa đội này khỏi giải?')){await db.from('teams').delete().eq('id',b.dataset.id);if(epoch===renderEpoch)await workspace(t.id,'teams')}});document.querySelectorAll('.editteam').forEach(b=>b.onclick=()=>editTeamModal(teams.find(team=>team.id===b.dataset.team),members||[],pm,t));document.querySelectorAll('.flagbtn').forEach(b=>b.onclick=()=>flagTeamModal(b.dataset.team,members||[],pm,t))}
+async function insertRosterTeam(db,name,players){
+ const {data:team,error}=await db.from('teams').insert({tournament_id:db.event.tournament_id,name}).select().single();
+ if(error)throw error;
+ const {error:memberError}=await db.from('team_members').insert(players.map((player,i)=>({
+  team_id:team.id,player_id:player.id,slot_order:i+1
+ })));
+ if(memberError){
+  await db.from('teams').delete().eq('id',team.id);
+  throw memberError;
+ }
+}
+
+function blindDrawModal(t,db,epoch,rosterPlayers){
+ const modal=document.querySelector('#modal');
+ modal.innerHTML=`<div class="overlay"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="blindDrawTitle">
+  <div class="modalhead"><h2 id="blindDrawTitle">Xé Túi Mù</h2><button type="button" class="x" aria-label="Đóng">×</button></div>
+  <div class="roster-paste">
+   <label for="blindDrawNames">Danh sách VĐV</label>
+   <p>Nhập hoặc dán mỗi dòng một tên. Cần số VĐV chẵn để ghép đủ cặp.</p>
+   <textarea id="blindDrawNames" rows="5" placeholder="Nguyễn Văn A&#10;Trần Văn B"></textarea>
+   <div class="roster-paste-actions"><button type="button" id="randomPairs">Random đội</button></div>
+  </div>
+  <div id="blindDrawPairs"></div>
+  <p id="blindDrawStatus" role="status"></p>
+  <button type="button" class="wide" id="saveBlindDraw" hidden></button>
+ </section></div>`;
+ const namesInput=modal.querySelector('#blindDrawNames');
+ const randomButton=modal.querySelector('#randomPairs');
+ const saveButton=modal.querySelector('#saveBlindDraw');
+ const closeButton=modal.querySelector('.x');
+ const preview=modal.querySelector('#blindDrawPairs');
+ const status=modal.querySelector('#blindDrawStatus');
+ const nameKey=name=>name.normalize('NFC').replace(/\s+/g,' ').toLocaleLowerCase('vi');
+ const existingNames=new Set(rosterPlayers.map(player=>nameKey(player.full_name)));
+ let names=[], selected=null, saved=0;
+
+ const renderPairs=()=>{
+  saveButton.hidden=!names.length;
+  saveButton.textContent=`Lưu ${names.length/2} đội`;
+  if(!names.length){preview.innerHTML='';return}
+  const pairs=[];
+  for(let i=0;i<names.length;i+=2){
+   const playerButton=index=>`<button type="button" class="${selected===index?'':'secondary'}" data-player-slot="${index}" aria-pressed="${selected===index}">${esc(names[index])}</button>`;
+   pairs.push(`<li><div class="actions">${playerButton(i)}${playerButton(i+1)}</div></li>`);
+  }
+  preview.innerHTML=`<h3>${names.length/2} cặp ${saved?'còn lại':'đã ghép'}</h3><p>Để đổi partner, chọn một VĐV rồi chọn VĐV ở cặp khác để hoán đổi.</p><ol>${pairs.join('')}</ol>`;
+ };
+
+ closeButton.onclick=()=>{
+  modal.innerHTML='';
+  document.querySelector('#blindDraw')?.focus();
+  if(saved&&epoch===renderEpoch)void workspace(t.id,'teams',db.event.id);
+ };
+ namesInput.oninput=()=>{
+  names=[];
+  selected=null;
+  status.textContent='';
+  renderPairs();
+ };
+ randomButton.onclick=()=>{
+  try{
+   const entries=namesInput.value.split(/\r?\n/).map(name=>name.trim()).filter(Boolean);
+   if(entries.length<2)throw Error('Nhập ít nhất 2 VĐV để ghép cặp.');
+   if(entries.length%2)throw Error(`Có ${entries.length} VĐV. Thêm hoặc bỏ 1 tên để ghép đủ cặp.`);
+   if(entries.length>400)throw Error('Mỗi lần ghép tối đa 400 VĐV.');
+   const seen=new Set();
+   for(const name of entries){
+    const key=nameKey(name);
+    if(seen.has(key))throw Error(`Tên “${name}” bị trùng. Nếu là hai người khác nhau, thêm biệt danh để phân biệt.`);
+    if(existingNames.has(key))throw Error(`“${name}” đã có đội trong nội dung này.`);
+    seen.add(key);
+   }
+   for(let i=entries.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [entries[i],entries[j]]=[entries[j],entries[i]];
+   }
+   names=entries;
+   selected=null;
+   status.textContent='';
+   renderPairs();
+  }catch(error){status.textContent=error.message}
+ };
+ preview.onclick=event=>{
+  const button=event.target.closest('[data-player-slot]');
+  if(!button||saveButton.disabled)return;
+  const index=Number(button.dataset.playerSlot);
+  if(index===selected){selected=null}
+  else if(selected===null||Math.floor(selected/2)===Math.floor(index/2)){selected=index}
+  else{
+   [names[selected],names[index]]=[names[index],names[selected]];
+   selected=null;
+  }
+  renderPairs();
+  preview.querySelector(`[data-player-slot="${index}"]`).focus();
+ };
+ saveButton.onclick=async()=>{
+  if(!names.length||saveButton.disabled)return;
+  saveButton.disabled=randomButton.disabled=namesInput.disabled=closeButton.disabled=true;
+  preview.querySelectorAll('button').forEach(button=>button.disabled=true);
+  selected=null;
+  const total=saved+names.length/2;
+  status.textContent='Đang lưu các cặp…';
+  try{
+   const {data:members,error}=await db.from('team_members').select('player_id');
+   if(error)throw error;
+   const assigned=new Set(members.map(member=>member.player_id));
+   const players=[];
+   for(const name of names){
+    if(epoch!==renderEpoch)return;
+    const player=await getOrCreatePlayer(name);
+    if(assigned.has(player.id))throw Error(`“${name}” đã có đội trong nội dung này.`);
+    assigned.add(player.id);
+    players.push(player);
+   }
+   for(let i=0;i<players.length;i+=2){
+    if(epoch!==renderEpoch)return;
+    const pair=players.slice(i,i+2);
+    await insertRosterTeam(db,names.slice(0,2).join(' - '),pair);
+    names.splice(0,2);
+    saved++;
+    status.textContent=`Đã lưu ${saved}/${total} đội…`;
+   }
+  }catch(error){
+   status.textContent=`Đã lưu ${saved}/${total} đội. ${error.message}`;
+   saveButton.disabled=closeButton.disabled=false;
+   randomButton.disabled=namesInput.disabled=saved>0;
+   renderPairs();
+   return;
+  }
+  if(epoch===renderEpoch)await workspace(t.id,'teams',db.event.id);
+ };
+ namesInput.focus();
+}
+
 async function editTeamModal(team,members,pm,t){
  if(!team)return;
  const event={...activeEvent},db=competitionClient(supabase,event);
