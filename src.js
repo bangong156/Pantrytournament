@@ -1231,35 +1231,86 @@ function showGroupResultPoster(tournamentName,eventName,groups,links,teams,unass
  const missing=unassigned.length;
  const cols=Math.min(4,Math.max(1,columns.length));
  const rows=Math.ceil(columns.length/cols);
- const maxEntries=Math.max(1,...columns.map(g=>g.teams.length));
  const cardW=520,gap=26,margin=70,headerH=270,footerH=110;
- const cardH=Math.max(230,110+maxEntries*51);
+ const cardHeaderH=91,numberX=26,teamX=78,teamLineH=32,teamPadding=12;
+ const teamFont='700 24px system-ui,sans-serif';
  const width=Math.max(1080,margin*2+cols*cardW+(cols-1)*gap);
- const height=headerH+rows*cardH+(rows-1)*gap+footerH;
  const canvas=document.createElement('canvas');
- const scale=width>3200?1:1.5;canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale);
- const ctx=canvas.getContext('2d');ctx.scale(scale,scale);
+ const ctx=canvas.getContext('2d');
+ ctx.font=teamFont;
+ const maxTeamWidth=cardW-teamX-26;
+ const wrapTeamName=name=>{
+  const lines=[];
+  let line='';
+  for(const word of String(name).trim().split(/\s+/)){
+   const next=line?line+' '+word:word;
+   if(ctx.measureText(next).width<=maxTeamWidth){
+    line=next;
+    continue;
+   }
+   if(line)lines.push(line);
+   line='';
+   for(const char of word){
+    if(line&&ctx.measureText(line+char).width>maxTeamWidth){
+     lines.push(line);
+     line='';
+    }
+    line+=char;
+   }
+  }
+  return [...lines,line];
+ };
+ const cards=columns.map(group=>({...group,names:group.teams.map(wrapTeamName)}));
+ let nextY=headerH;
+ const bands=Array.from({length:rows},(_,index)=>{
+  const groupsInRow=cards.slice(index*cols,(index+1)*cols);
+  const entryCount=Math.max(1,...groupsInRow.map(group=>group.names.length));
+  const rowHeights=Array.from({length:entryCount},(_,i)=>{
+   const lineCount=Math.max(1,...groupsInRow.map(group=>group.names[i]?.length||0));
+   return lineCount*teamLineH+teamPadding*2;
+  });
+  const height=cardHeaderH+rowHeights.reduce((sum,value)=>sum+value,0)+16;
+  const band={y:nextY,height,rowHeights};
+  nextY+=height+gap;
+  return band;
+ });
+ const height=nextY-(rows?gap:0)+footerH;
+ const scale=1.5;canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale);
+ ctx.scale(scale,scale);
  ctx.fillStyle='#142218';ctx.fillRect(0,0,width,height);
  ctx.fillStyle='#e5efce';ctx.fillRect(0,0,width,15);
  ctx.fillStyle='#a7bf84';ctx.font='700 28px system-ui,sans-serif';ctx.fillText('THE PANTRY  /  TOURNAMENT',margin,82);
- const fit=(value,maxWidth,fontSize,minSize=19)=>{let size=fontSize;do{ctx.font='800 '+size+'px system-ui,sans-serif';if(ctx.measureText(value).width<=maxWidth)break;size-=2}while(size>minSize);return size};
  const title=String(tournamentName||'KẾT QUẢ CHIA BẢNG');
- ctx.fillStyle='#ffffff';fit(title,width-margin*2,61,26);ctx.fillText(title,margin,158);
- ctx.fillStyle='#c9d5ba';ctx.font='500 30px system-ui,sans-serif';ctx.fillText('KẾT QUẢ CHIA BẢNG  •  '+String(eventName||'').slice(0,65),margin,211);
- const wrap=(str,x,y,maxWidth,lineHeight,maxLines=2)=>{
-   const words=String(str).split(/\s+/),lines=[];let line='';
-   for(const word of words){const trial=line?line+' '+word:word;if(ctx.measureText(trial).width>maxWidth&&line){lines.push(line);line=word}else line=trial}
-   if(line)lines.push(line);
-   lines.slice(0,maxLines).forEach((ln,i)=>ctx.fillText(ln,x,y+i*lineHeight));
- };
- columns.forEach((g,index)=>{
-   const col=index%cols,row=Math.floor(index/cols),x=margin+col*(cardW+gap),y=headerH+row*(cardH+gap);
+ const textWidth=width-margin*2;
+ let titleSize=61;
+ ctx.font='800 '+titleSize+'px system-ui,sans-serif';
+ while(ctx.measureText(title).width>textWidth&&titleSize>27){
+  titleSize-=2;
+  ctx.font='800 '+titleSize+'px system-ui,sans-serif';
+ }
+ ctx.fillStyle='#ffffff';ctx.fillText(title,margin,158,textWidth);
+ ctx.fillStyle='#c9d5ba';ctx.font='500 30px system-ui,sans-serif';ctx.fillText('KẾT QUẢ CHIA BẢNG  •  '+String(eventName||'').slice(0,65),margin,211,textWidth);
+ cards.forEach((g,index)=>{
+   const x=margin+(index%cols)*(cardW+gap);
+   const {y,height:cardH,rowHeights}=bands[Math.floor(index/cols)];
    ctx.fillStyle='#f6f4e9';ctx.beginPath();ctx.roundRect(x,y,cardW,cardH,22);ctx.fill();
-   ctx.fillStyle='#344a2e';ctx.beginPath();ctx.roundRect(x,y,cardW,91,[22,22,0,0]);ctx.fill();
-   ctx.fillStyle='#ffffff';ctx.font='800 39px system-ui,sans-serif';ctx.fillText('BẢNG '+g.name,x+27,y+58);
+   ctx.fillStyle='#344a2e';ctx.beginPath();ctx.roundRect(x,y,cardW,cardHeaderH,[22,22,0,0]);ctx.fill();
+   ctx.fillStyle='#ffffff';ctx.font='800 39px system-ui,sans-serif';ctx.fillText('BẢNG '+g.name,x+27,y+58,cardW-160);
    ctx.font='600 23px system-ui,sans-serif';ctx.textAlign='right';ctx.fillText(g.teams.length+' ĐỘI',x+cardW-25,y+55);ctx.textAlign='left';
-   g.teams.forEach((name,i)=>{const yy=y+141+i*51;ctx.fillStyle='#6b7c5b';ctx.font='700 24px system-ui,sans-serif';ctx.fillText(String(i+1).padStart(2,'0'),x+26,yy);ctx.fillStyle='#17251b';fit(name,cardW-104,27,17);wrap(name,x+78,yy,cardW-104,29,1)});
-   if(!g.teams.length){ctx.fillStyle='#879081';ctx.font='italic 25px system-ui,sans-serif';ctx.fillText('Chưa có đội',x+26,y+145)}
+   let rowY=y+cardHeaderH+8;
+   g.names.forEach((lines,i)=>{
+    if(i>0){
+     ctx.fillStyle='#dfe3d5';
+     ctx.fillRect(x+numberX,rowY,cardW-numberX*2,1);
+    }
+    const baseline=rowY+teamPadding+24;
+    ctx.fillStyle='#6b7c5b';ctx.font='700 21px system-ui,sans-serif';
+    ctx.fillText(String(i+1).padStart(2,'0'),x+numberX,baseline);
+    ctx.fillStyle='#17251b';ctx.font=teamFont;
+    lines.forEach((line,j)=>ctx.fillText(line,x+teamX,baseline+j*teamLineH));
+    rowY+=rowHeights[i];
+   });
+   if(!g.teams.length){ctx.fillStyle='#667362';ctx.font='italic 24px system-ui,sans-serif';ctx.fillText('Chưa có đội',x+numberX,y+135)}
  });
  ctx.fillStyle='#b4c6a2';ctx.font='500 25px system-ui,sans-serif';ctx.fillText(columns.length+' bảng  •  '+teams.length+' đội'+(missing?'  •  '+missing+' đội chưa xếp bảng':''),margin,height-52);
  ctx.textAlign='right';ctx.fillText('giaipantry.com',width-margin,height-52);ctx.textAlign='left';
