@@ -1735,5 +1735,11 @@ async function slotsModal(t){
 }
 // Shared homepage action lives outside #app, which role-specific renders replace.
 document.querySelector('#guideLineButton').onclick=async()=>{const {openGuideLine}=await import('./guide-line.js');openGuideLine()};
+const budgetDialog = document.querySelector('#budgetDialog');
+document.querySelector('#budgetButton').addEventListener('click', () => {
+  const frame = budgetDialog.querySelector('iframe');
+  if (!frame.hasAttribute('src')) frame.src = frame.dataset.src;
+  budgetDialog.showModal();
+});
 document.querySelector('#contactUsButton').onclick=async()=>{const {openContactUs}=await import('./contact-us.js');openContactUs()};
 boot()

@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chi phí làm giải | The Pantry</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#f0f2ed;color:#18251b;font:16px system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:28px 22px 46px}header{background:#152b20;color:white;border-radius:24px;padding:32px;position:relative;overflow:hidden}header:after{content:"";position:absolute;right:-65px;top:-90px;width:310px;height:310px;border:2px solid #52715d;border-radius:50%;box-shadow:0 0 0 28px #1c3829,0 0 0 30px #52715d,0 0 0 58px #1c3829;pointer-events:none}header>*{position:relative;z-index:1}.brand{letter-spacing:.17em;color:#d7fc82;font-size:13px;font-weight:800}h1{font-size:clamp(32px,5.5vw,54px);line-height:1.1;margin:13px 0 10px}header p{margin:0;color:#d4e0d7}.cards,.grid,.inputs,.prizes{display:grid;gap:14px}.cards{grid-template-columns:repeat(3,1fr);margin:16px 0}.grid{grid-template-columns:1fr 1fr}.inputs{grid-template-columns:1fr 1fr}.prizes{grid-template-columns:repeat(3,1fr)}section,.card{background:white;border:1px solid #dbe2d7;border-radius:18px;padding:20px;min-width:0}.card:last-child{background:#dff5a8;border-color:#dff5a8}.card span,small{display:block;color:#526356}.card strong{display:block;font-size:clamp(21px,3vw,32px);margin-top:7px;overflow-wrap:anywhere}h2{font-size:20px;margin:0 0 14px}.fee{grid-column:1/-1}label{display:grid;gap:6px;font-size:14px;font-weight:650}input{width:100%;min-width:0;border:1px solid #bfcdbf;border-radius:9px;padding:10px;background:#fafcf8;color:inherit;font:inherit;font-size:16px}input:focus-visible,button:focus-visible{outline:2px solid #497547;outline-offset:2px}.row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #ebefe8}.row strong{text-align:right;overflow-wrap:anywhere}.row:last-child{border:0}small{font-size:13px;margin-top:4px}.summary{margin-top:14px;color:#526356}.reward{margin-top:14px}.reward p{margin:0 0 14px;color:#526356}button{font:inherit;font-weight:700;cursor:pointer;background:#233d2c;color:white;border:0;border-radius:9px;padding:10px 14px;margin:14px 0 6px}button:disabled{opacity:.55;cursor:default}.note{font-weight:700;margin-top:8px}.negative{color:#a62c23}@media(max-width:650px){main{padding:12px}header,section,.card{padding:16px}header:after{opacity:.35}.grid{grid-template-columns:1fr}.cards{grid-template-columns:1fr;gap:8px}.card strong{font-size:24px}.prizes{grid-template-columns:1fr}}
+
+.toggle{display:flex;align-items:center;gap:8px;width:fit-content;margin-bottom:14px}.toggle input{width:18px;height:18px;margin:0;accent-color:#233d2c}.series-group{border:1px solid #dbe2d7;border-radius:12px;padding:12px;margin:0 0 12px;min-width:0}.series-group legend{padding:0 6px;font-weight:750}.series-group .row{padding-bottom:0}.series-b-inputs{grid-template-columns:repeat(2,1fr)}@media(max-width:650px){.series-b-inputs{grid-template-columns:1fr}}
+
+.cost-settings{margin-top:14px;border-top:1px solid #ebefe8;padding-top:12px}.cost-settings summary{cursor:pointer;font-weight:700;color:#233d2c}.cost-settings .inputs{margin-top:12px}.cost-settings button{margin-bottom:0}
+</style></head><body><main>
+<header><div class="brand">THE PANTRY PICKLEBALL</div><h1>Chi phí làm giải</h1><p>Dự toán doanh thu, chi phí và giải thưởng pickleball.</p></header>
+<div class="cards" aria-live="polite"><div class="card"><span>Doanh thu lệ phí</span><strong id="revenue"></strong></div><div class="card"><span>Chi phí tổ chức</span><strong id="cost"></strong></div><div class="card"><span>Còn lại trước giải thưởng</span><strong id="balance"></strong></div></div>
+<div class="grid">
+<section><h2>Thông tin giải</h2><div class="inputs">
+<label class="fee">Lệ phí / VĐV (đ)<input id="fee" type="number" min="0" max="1000000000" step="1" value="450000"></label>
+<label>Số cặp / nội dung<input id="pairs" type="number" min="0" max="10000" step="1" value="20"></label>
+<label>Số nội dung<input id="events" type="number" min="1" max="100" step="1" value="1"></label>
+</div><div class="summary" id="entries"></div><small>Mỗi cặp gồm 2 VĐV. Các nội dung dùng cùng lệ phí và số cặp.</small></section>
+<section><h2>Chi phí tổ chức</h2>
+<div class="row"><div>Trọng tài<small id="refereeBreakdown"></small></div><strong id="referees"></strong></div>
+<div class="row"><span>Tiền sân</span><strong id="court"></strong></div>
+<div class="row"><span>Cúp và huy chương</span><strong id="medals"></strong></div>
+<div class="row"><span>Trứng và chuối</span><strong id="food"></strong></div>
+<small>Trứng và chuối tính một lần cho cả giải.</small>
+<details class="cost-settings"><summary>Cài đặt chi phí</summary>
+<div class="inputs">
+<label>Số giờ / nội dung<input id="eventHours" type="number" min="0" max="168" step="any" required></label>
+<label>Số trọng tài / nội dung<input id="refereeCount" type="number" min="0" max="1000" step="1" required></label>
+<label>Tiền / trọng tài / giờ (đ)<input id="refereeRate" type="number" min="0" max="1000000000" step="1" required></label>
+<label>Tiền sân / nội dung (đ)<input id="courtCost" type="number" min="0" max="1000000000" step="1" required></label>
+<label>Cúp và huy chương / nội dung (đ)<input id="medalsCost" type="number" min="0" max="1000000000" step="1" required></label>
+<label>Trứng và chuối / cả giải (đ)<input id="foodCost" type="number" min="0" max="1000000000" step="1" required></label>
+</div>
+<small id="costError" class="negative" role="status" hidden>Nhập mức chi phí hợp lệ cho tất cả các mục.</small>
+<button type="button" id="resetCosts">Khôi phục mặc định</button>
+</details></section>
+</div>
+<section class="reward"><h2>Cân đối giải thưởng</h2><p>Nhập mức thưởng cho mỗi nội dung. Đồng hạng ba có 2 cặp nhận thưởng.</p>
+<label class="toggle"><input id="twoSeries" type="checkbox">2 Seri</label>
+<fieldset class="series-group"><legend id="seriesALabel">Giải thưởng</legend>
+<div class="prizes">
+<label>Giải nhất / cặp (đ)<input id="first" type="number" min="0" max="1000000000000" step="1"></label>
+<label>Giải nhì / cặp (đ)<input id="second" type="number" min="0" max="1000000000000" step="1"></label>
+<label>Đồng hạng ba / cặp (đ)<input id="third" type="number" min="0" max="1000000000000" step="1"></label>
+</div>
+<div class="row" id="seriesATotalRow" hidden><span>Tổng thưởng Seri A</span><strong id="seriesATotal"></strong></div>
+</fieldset>
+<fieldset class="series-group" id="seriesB" hidden disabled><legend>Seri B</legend>
+<div class="prizes series-b-inputs">
+<label>Giải nhất / cặp (đ)<input id="firstB" type="number" min="0" max="1000000000000" step="1" value="0"></label>
+<label>Giải nhì / cặp (đ)<input id="secondB" type="number" min="0" max="1000000000000" step="1" value="0"></label>
+</div>
+<div class="row"><span>Tổng thưởng Seri B</span><strong id="seriesBTotal"></strong></div>
+</fieldset>
+<button id="suggest" type="button">Tính mức thưởng gợi ý</button><small id="suggestionNote"></small>
+<div class="row"><span>Tổng giải thưởng</span><strong id="payout"></strong></div>
+<div class="row"><span>Còn lại sau giải thưởng</span><strong id="net"></strong></div>
+<div class="note" id="status" role="status"></div>
+</section></main>
+<script>
+const el = id => document.getElementById(id);
+const format = new Intl.NumberFormat('vi-VN');
+const money = value => format.format(value) + ' đ';
+const mainInputs = ['fee','pairs','events','first','second','third'];
+const seriesBInputs = ['firstB','secondB'];
+const defaultCosts = {
+  eventHours: 5,
+  refereeCount: 5,
+  refereeRate: 70000,
+  courtCost: 1500000,
+  medalsCost: 1000000,
+  foodCost: 500000
+};
+const costInputs = Object.keys(defaultCosts);
+const costStorageKey = 'pantry-tournament-costs';
+function loadCosts() {
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(costStorageKey)) ?? {};
+  } catch {}
+  costInputs.forEach(id => {
+    const field = el(id);
+    field.value = Number.isFinite(saved[id]) ? saved[id] : defaultCosts[id];
+    if (!field.validity.valid) field.value = defaultCosts[id];
+  });
+}
+function updateCosts() {
+  if (costInputs.every(id => el(id).validity.valid)) {
+    const costs = Object.fromEntries(costInputs.map(id => [id, el(id).valueAsNumber]));
+    try {
+      localStorage.setItem(costStorageKey, JSON.stringify(costs));
+    } catch {}
+  }
+  render();
+}
+function value(id) {
+  const field = el(id);
+  return Math.min(Number(field.max), Math.max(Number(field.min), Math.floor(field.valueAsNumber || 0)));
+}
+function budget() {
+  const events = value('events');
+  const pairs = value('pairs') * events;
+  const revenue = value('fee') * pairs * 2;
+  const eventHours = el('eventHours').valueAsNumber;
+  const refereeCount = value('refereeCount');
+  const refereeRate = value('refereeRate');
+  const costs = {
+    referees: Math.round(refereeCount * eventHours * refereeRate) * events,
+    court: value('courtCost') * events,
+    medals: value('medalsCost') * events,
+    food: value('foodCost')
+  };
+  const cost = Object.values(costs).reduce((total, amount) => total + amount, 0);
+  return {events, pairs, revenue, costs, cost, balance: revenue - cost};
+}
+function render() {
+  const {events, pairs, revenue, costs, cost, balance} = budget();
+  const twoSeries = el('twoSeries').checked;
+  el('seriesALabel').textContent = twoSeries ? 'Seri A' : 'Giải thưởng';
+  el('seriesATotalRow').hidden = !twoSeries;
+  el('seriesB').hidden = !twoSeries;
+  el('seriesB').disabled = !twoSeries;
+  el('suggestionNote').textContent = twoSeries
+    ? 'Gợi ý dùng tối đa 80% số dư, chia 75% cho Seri A và 25% cho Seri B. Mỗi mức làm tròn xuống đến 50.000 đ.'
+    : 'Gợi ý dùng tối đa 80% số dư trước giải thưởng, chia 50% / 30% / 10% / 10%, làm tròn xuống đến 50.000 đ.';
+  const seriesATotal = (value('first') + value('second') + 2 * value('third')) * events;
+  const seriesBTotal = twoSeries ? (value('firstB') + value('secondB')) * events : 0;
+  const payout = seriesATotal + seriesBTotal;
+  const net = balance - payout;
+  const activeInputs = twoSeries ? mainInputs.concat(seriesBInputs) : mainInputs;
+  const invalidCosts = costInputs.some(id => !el(id).validity.valid);
+  el('costError').hidden = !invalidCosts;
+  el('refereeBreakdown').textContent = invalidCosts ? '' :
+    format.format(value('refereeCount')) + ' trọng tài × ' +
+    format.format(el('eventHours').valueAsNumber) + ' giờ × ' + money(value('refereeRate')) + ' / nội dung';
+  const invalid = invalidCosts || activeInputs.some(id => {
+    const field = el(id);
+    return !field.validity.valid || (!field.value && ['fee','pairs','events'].includes(id));
+  });
+  const amounts = {revenue, cost, balance, seriesATotal, seriesBTotal, payout, net, ...costs};
+  Object.entries(amounts).forEach(([id, amount]) => {
+    el(id).textContent = invalid ? '—' : money(amount);
+    el(id).classList.toggle('negative', !invalid && amount < 0);
+  });
+  const invalidEntries = ['fee','pairs','events'].some(id => !el(id).value || !el(id).validity.valid);
+  el('entries').textContent = invalidEntries ? 'Nhập số nguyên trong phạm vi hợp lệ.' :
+    format.format(pairs) + ' lượt cặp · ' + format.format(pairs * 2) + ' lượt VĐV';
+  el('suggest').disabled = invalid || balance <= 0;
+  el('status').textContent = invalid ? '' : net < 0 ? 'Thiếu ' + money(-net) + ' để đủ ngân sách.' : net === 0 ? 'Vừa đủ ngân sách.' : '';
+  el('status').classList.toggle('negative', !invalid && net < 0);
+}
+function suggest() {
+  const {events, balance} = budget();
+  const available = Math.max(0, balance) / events;
+  const round = amount => Math.floor(amount / 50000) * 50000;
+  const twoSeries = el('twoSeries').checked;
+  const seriesAShare = twoSeries ? 60 : 80;
+  el('first').value = round(available * seriesAShare * 50 / 10000);
+  el('second').value = round(available * seriesAShare * 30 / 10000);
+  el('third').value = round(available * seriesAShare * 10 / 10000);
+  if (twoSeries) {
+    el('firstB').value = round(available * 12 / 100);
+    el('secondB').value = round(available * 8 / 100);
+  }
+  render();
+}
+el('twoSeries').addEventListener('change', render);
+mainInputs.concat(seriesBInputs).forEach(id => el(id).addEventListener('input', render));
+el('suggest').addEventListener('click', suggest);
+costInputs.forEach(id => el(id).addEventListener('input', updateCosts));
+el('resetCosts').addEventListener('click', () => {
+  costInputs.forEach(id => { el(id).value = defaultCosts[id]; });
+  updateCosts();
+});
+loadCosts();
+suggest();
+</script></body></html>
