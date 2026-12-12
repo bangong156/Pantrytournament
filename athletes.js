@@ -1,11 +1,26 @@
+import {createPhAthleteDirectory} from './ph-athlete-directory.js';
 import { loginEmail } from './account-login.js';
 import {createClient} from '@supabase/supabase-js';
 const db=createClient('https://duuklzzxpegptsarcbqq.supabase.co','sb_publishable_FmGKX67AD3M4QvCuL3dSyg_w0X5vIX9');
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
 let athletes=[],events=[];
-function tab(type){$('profileSection').classList.add('hidden');$('adminAthleteSection').classList.add('hidden');$('listSection').classList.toggle('hidden',type!=='list');$('registerSection').classList.toggle('hidden',type!=='register');$('tabList').className=type==='list'?'':'secondary';$('tabRegister').className=type==='register'?'':'secondary'}
-$('tabList').onclick=()=>tab('list');$('tabRegister').onclick=()=>tab('register');
+const phDirectory=createPhAthleteDirectory(db,$('phDirectory'));
+function tab(type){
+ $('profileSection').classList.add('hidden');
+ $('adminAthleteSection').classList.add('hidden');
+ $('phDirectory').classList.toggle('hidden',type!=='ph');
+ $('listSection').classList.toggle('hidden',type!=='list');
+ $('registerSection').classList.toggle('hidden',type!=='register');
+ for(const [id,key] of [['tabPh','ph'],['tabList','list'],['tabRegister','register']]){
+  $(id).classList.toggle('secondary',key!==type);
+  $(id).setAttribute('aria-pressed',String(key===type));
+ }
+ if(type==='ph')void phDirectory.load();
+}
+$('tabPh').onclick=()=>{location.hash='list';tab('ph')};
+$('tabList').onclick=()=>{location.hash='registered';tab('list')};
+$('tabRegister').onclick=()=>{location.hash='register';tab('register')};
 async function load(){
  const [a,e]=await Promise.all([db.rpc('pantry_athlete_public_list'),db.rpc('pantry_open_registrations')]);
  if(a.error)$('athleteList').textContent='Không tải được danh sách: '+a.error.message;
@@ -26,8 +41,9 @@ function renderAthletes(){
 $('search').oninput=renderAthletes;
 $('athleteList').addEventListener('click',e=>{const row=e.target.closest('[data-athlete-id]');if(row)void showAthleteProfile(row.dataset.athleteId)});
 $('athleteList').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const row=e.target.closest('[data-athlete-id]');if(row){e.preventDefault();void showAthleteProfile(row.dataset.athleteId)}}});
-$('profileBack').onclick=()=>{location.hash='list';tab('list')};
+$('profileBack').onclick=()=>{location.hash='registered';tab('list')};
 async function showAthleteProfile(id){
+ $('phDirectory').classList.add('hidden');
  $('profileSection').classList.remove('hidden');$('listSection').classList.add('hidden');$('registerSection').classList.add('hidden');$('adminAthleteSection').classList.add('hidden');
  $('profileContent').textContent='Đang tải hồ sơ…';
  const {data:p,error}=await db.rpc('pantry_athlete_public_profile',{p_athlete_id:id});
@@ -159,7 +175,7 @@ function openAdminAthlete(id){
  form.classList.remove('hidden');form.scrollIntoView({behavior:'smooth',block:'nearest'});adminMessage('');
 }
 $('adminAthleteToggle').onclick=async()=>{
- const section=$('adminAthleteSection');section.classList.toggle('hidden');$('listSection').classList.add('hidden');$('registerSection').classList.add('hidden');
+ const section=$('adminAthleteSection');section.classList.toggle('hidden');$('phDirectory').classList.add('hidden');$('listSection').classList.add('hidden');$('registerSection').classList.add('hidden');
  if(section.classList.contains('hidden')){tab('list');return}
  const {data}=await db.auth.getUser();if(data?.user)await loadAdminAthletes();
 };
@@ -182,5 +198,8 @@ $('adminAthleteEdit').onsubmit=async e=>{
  }catch(err){adminMessage('Không lưu được: '+err.message)}
  finally{button.disabled=false}
 };
-if(location.hash==='#register')tab('register');else tab('list');updatePartner();if(location.hash.startsWith('#profile/'))void showAthleteProfile(decodeURIComponent(location.hash.slice(9)));
+if(location.hash==='#register')tab('register');
+else if(location.hash.startsWith('#profile/'))void showAthleteProfile(decodeURIComponent(location.hash.slice(9)));
+else tab(location.hash==='#registered'?'list':'ph');
+updatePartner();
 load();
