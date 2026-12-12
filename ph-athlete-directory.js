@@ -3,8 +3,9 @@ import './ph-athlete-directory.css';
 const table = 'pantry_ph_athletes';
 const avatarBucket = 'pantry-directory-avatars';
 const fields = [['doubles', 'Doubles'], ['mixed', 'Mixed']];
-const columns = 'ph_id,display_name,avatar_url,custom_avatar_url,ph_doubles,ph_mixed,mmp_score,lg_score,ypp_score,directory_gender,doubles_1,doubles_2,mixed_1,mixed_2';
+const columns = 'ph_id,display_name,custom_display_name,avatar_url,custom_avatar_url,ph_doubles,ph_mixed,mmp_score,lg_score,ypp_score,directory_gender,doubles_1,doubles_2,mixed_1,mixed_2';
 const pageSize = 20;
+const displayName = athlete => athlete.custom_display_name ?? athlete.display_name;
 function automaticRating(athlete, key) {
   const scores = [athlete[`ph_${key}`], athlete.mmp_score, athlete.lg_score, athlete.ypp_score].filter(value => value != null);
   if (!scores.length) return null;
@@ -32,7 +33,7 @@ function element(tag, className, text) {
 function avatar(athlete) {
   const frame = element('span', 'ph-avatar');
   frame.setAttribute('aria-hidden', 'true');
-  frame.textContent = athlete.display_name.trim().split(/\s+/).slice(-2).map(part => part[0]).join('').toLocaleUpperCase('vi');
+  frame.textContent = displayName(athlete).trim().split(/\s+/).slice(-2).map(part => part[0]).join('').toLocaleUpperCase('vi');
   const url = athlete.custom_avatar_url ?? athlete.avatar_url;
   if (url?.startsWith('https://')) {
     const image = element('img');
@@ -67,7 +68,7 @@ export function createPhAthleteDirectory(db, section) {
     const [sortField, direction] = sort.value.split('-');
     const filtered = athletes.filter(athlete =>
       (gender.value === 'all' || gender.value === (athlete.directory_gender ?? 'unknown')) &&
-      searchKey(athlete.display_name).includes(query)
+      searchKey(displayName(athlete)).includes(query)
     );
     filtered.sort((a, b) => {
       if (sortField !== 'name') {
@@ -76,7 +77,7 @@ export function createPhAthleteDirectory(db, section) {
         if (first != null && second == null) return -1;
         if (first != null && first !== second) return direction === 'asc' ? first - second : second - first;
       }
-      return a.display_name.localeCompare(b.display_name, 'vi') || a.ph_id.localeCompare(b.ph_id);
+      return displayName(a).localeCompare(displayName(b), 'vi') || a.ph_id.localeCompare(b.ph_id);
     });
     const pages = Math.ceil(filtered.length / pageSize);
     page = Math.min(page, Math.max(0, pages - 1));
@@ -88,7 +89,7 @@ export function createPhAthleteDirectory(db, section) {
       const name = element('td', 'ph-name');
       const profile = element('button', 'ph-person');
       profile.type = 'button';
-      profile.append(avatar(athlete), element('span', '', athlete.display_name));
+      profile.append(avatar(athlete), element('span', '', displayName(athlete)));
       profile.onclick = () => void openDetail(athlete);
       name.append(profile);
       row.append(name, ...fields.map(([key]) => element('td', 'ph-score', score(pantryRating(athlete, key)))));
@@ -131,7 +132,7 @@ export function createPhAthleteDirectory(db, section) {
   async function openDetail(athlete) {
     selected = athlete;
     const heading = element('div', 'ph-detail-heading');
-    const name = element('h2', '', athlete.display_name);
+    const name = element('h2', '', displayName(athlete));
     name.id = 'phDetailName';
     heading.append(avatar(athlete), name);
     const rating = element('div');
@@ -192,7 +193,7 @@ export function createPhAthleteDirectory(db, section) {
       }
     };
     remove.onclick = async () => {
-      if (!confirm('Xoá “' + athlete.display_name + '” khỏi Bảng điểm Pantry?')) return;
+      if (!confirm('Xoá “' + displayName(athlete) + '” khỏi Bảng điểm Pantry?')) return;
       save.disabled = remove.disabled = input.disabled = true;
       feedback.textContent = 'Đang xoá VĐV…';
       try {
@@ -237,6 +238,25 @@ export function createPhAthleteDirectory(db, section) {
     }
     form.append(grid);
     if (admin) {
+      const nameLabel = element('label', '', 'Tên VĐV');
+      const nameInput = element('input');
+      nameInput.name = 'custom_display_name';
+      nameInput.type = 'text';
+      nameInput.required = true;
+      nameInput.maxLength = 160;
+      nameInput.value = displayName(athlete);
+      nameLabel.append(nameInput);
+      form.prepend(nameLabel);
+      const refreshName = () => {
+        const heading = container.previousElementSibling;
+        const title = heading?.querySelector('h2');
+        const name = displayName(athlete);
+        nameInput.value = name;
+        if (title && title.textContent !== name) {
+          title.textContent = name;
+          heading.querySelector('.ph-avatar').replaceWith(avatar(athlete));
+        }
+      };
       const genderLabel = element('label', '', 'Giới tính');
       const genderInput = element('select');
       genderInput.name = 'directory_gender';
@@ -252,6 +272,15 @@ export function createPhAthleteDirectory(db, section) {
       form.onsubmit = async event => {
         event.preventDefault();
         const changes = {};
+        const newName = nameInput.value.trim();
+        if (!newName) {
+          feedback.textContent = 'Vui lòng nhập tên VĐV.';
+          nameInput.focus();
+          return;
+        }
+        if (newName !== displayName(athlete)) {
+          changes.custom_display_name = newName === athlete.display_name ? null : newName;
+        }
         for (const [key] of fields) {
           const value = form.elements.namedItem(key).value;
           const rating = value === '' ? null : Number(value);
@@ -278,12 +307,14 @@ export function createPhAthleteDirectory(db, section) {
               Object.assign(athlete, current.data);
               for (const [key] of fields) form.elements.namedItem(key).value = manualRating(athlete, key) ?? '';
               genderInput.value = athlete.directory_gender ?? '';
+              refreshName();
               render();
             }
             feedback.textContent = 'Hồ sơ đã thay đổi hoặc bạn không còn quyền sửa. Kiểm tra lại trước khi lưu.';
             return;
           }
           Object.assign(athlete, data);
+          refreshName();
           render();
           feedback.textContent = 'Đã lưu thay đổi.';
         } catch {

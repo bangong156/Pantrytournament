@@ -53,12 +53,17 @@ test('PH profiles have one row per provider ID and only admins can edit independ
     await db.exec(await readFile(new URL('../supabase/migrations/20261212173603_lg_and_athlete_moderation.sql', import.meta.url), 'utf8'));
     await db.exec(await readFile(new URL('../supabase/migrations/20261212174041_ypp_athlete_ratings.sql', import.meta.url), 'utf8'));
     await db.exec(await readFile(new URL('../supabase/migrations/20261212174606_admin_edit_athlete_gender.sql', import.meta.url), 'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/20261212175258_admin_edit_athlete_name.sql', import.meta.url), 'utf8'));
     await db.exec("set role authenticated; set test.admin='no'");
     assert.deepEqual((await db.query("update public.pantry_ph_athletes set removed_at=now() returning ph_id")).rows, []);
     assert.deepEqual((await db.query("update public.pantry_ph_athletes set directory_gender='female' returning ph_id")).rows, []);
+    assert.deepEqual((await db.query("update public.pantry_ph_athletes set custom_display_name='Tên mới' returning ph_id")).rows, []);
     await assert.rejects(db.exec("insert into storage.objects values ('pantry-directory-avatars')"), {code: '42501'});
     await db.exec("set test.admin='yes'");
     await db.exec("insert into storage.objects values ('pantry-directory-avatars')");
+    const {rows: [renamed]} = await db.query("update public.pantry_ph_athletes set custom_display_name='Tên mới' " + first + ' returning display_name, custom_display_name');
+    assert.deepEqual(renamed, {display_name: 'Hồ sơ thử', custom_display_name: 'Tên mới'});
+    await assert.rejects(db.exec("update public.pantry_ph_athletes set custom_display_name=' ' " + first), {code: '23514'});
     assert.equal((await db.query("update public.pantry_ph_athletes set directory_gender='female' " + first + ' returning directory_gender')).rows[0].directory_gender, 'female');
     await assert.rejects(db.exec("update public.pantry_ph_athletes set directory_gender='invalid' " + first), {code: '23514'});
     assert.equal((await db.query("update public.pantry_ph_athletes set directory_gender=null " + first + ' returning directory_gender')).rows[0].directory_gender, null);
