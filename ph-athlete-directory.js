@@ -109,13 +109,9 @@ export function createPhAthleteDirectory(db, section) {
     name.id = 'phDetailName';
     heading.append(avatar(athlete), name);
     const reference = element('div', 'ph-reference');
-    const source = element('a', '', 'Xem hồ sơ gốc trên PH Championship');
-    source.href = 'https://phchampionship.vn/athletes/' + encodeURIComponent(athlete.ph_id);
-    source.target = '_blank';
-    source.rel = 'noopener noreferrer';
     const sourceScores = element('p', '', 'Đang tải điểm PH…');
     sourceScores.setAttribute('role', 'status');
-    reference.append(element('h3', '', 'Điểm PH gốc'), sourceScores, source);
+    reference.append(element('h3', '', 'Điểm tham chiếu'), sourceScores);
     const rating = element('div');
     detail.replaceChildren(heading, rating, reference);
     renderRatings(rating, athlete, false);
@@ -126,7 +122,7 @@ export function createPhAthleteDirectory(db, section) {
         .eq('ph_id', athlete.ph_id).maybeSingle();
       if (!isOpen()) return;
       sourceScores.textContent = error || !data ? 'Không tải được điểm PH.' :
-        'Doubles ' + score(data.ph_doubles) + ' · Mixed ' + score(data.ph_mixed);
+        'PH Championship · Doubles ' + score(data.ph_doubles) + ' · Mixed ' + score(data.ph_mixed);
     };
     const showAdminRatings = async () => {
       const {data: {session}} = await db.auth.getSession();
