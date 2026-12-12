@@ -41,6 +41,26 @@ test('PH profiles have one row per provider ID and only admins can edit independ
     assert.deepEqual([row.pantry_doubles_reference, row.pantry_mixed_reference], ['3.313', '3.200']);
     const {rows: [second]} = await db.query('select pantry_mixed_reference from public.pantry_ph_athletes where source_rank=2');
     assert.equal(second.pantry_mixed_reference, null);
+    await db.exec(`
+      reset role;
+      create schema storage;
+      create table storage.buckets (id text, name text, public boolean, file_size_limit integer, allowed_mime_types text[]);
+      create table storage.objects (bucket_id text);
+      alter table storage.objects enable row level security;
+      grant usage on schema storage to authenticated;
+      grant insert on storage.objects to authenticated;
+    `);
+    await db.exec(await readFile(new URL('../supabase/migrations/20261212173603_lg_and_athlete_moderation.sql', import.meta.url), 'utf8'));
+    await db.exec("set role authenticated; set test.admin='no'");
+    assert.deepEqual((await db.query("update public.pantry_ph_athletes set removed_at=now() returning ph_id")).rows, []);
+    await assert.rejects(db.exec("insert into storage.objects values ('pantry-directory-avatars')"), {code: '42501'});
+    await db.exec("set test.admin='yes'");
+    await db.exec("insert into storage.objects values ('pantry-directory-avatars')");
+    await db.exec("update public.pantry_ph_athletes set custom_avatar_url='https://example.com/avatar.jpg',removed_at=now() " + first);
+    assert.equal((await db.query('select count(*)::int as total from public.pantry_ph_athletes')).rows[0].total, 2);
+    await db.exec('reset role; set role anon');
+    assert.equal((await db.query('select count(*)::int as total from public.pantry_ph_athletes')).rows[0].total, 1);
+
   } finally {
     await db.close();
   }

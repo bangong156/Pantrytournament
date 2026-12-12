@@ -78,3 +78,6 @@
   .ph-table .ph-avatar { width: 34px; height: 34px; }
   .ph-person { gap: 6px; font-size: .9rem; }
 }
+
+.ph-admin-actions { margin-top: 18px; padding-top: 12px; border-top: 1px solid #d9dece; }
+.ph-admin-actions button { margin: 8px 8px 0 0; }

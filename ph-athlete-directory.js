@@ -1,11 +1,16 @@
 import './ph-athlete-directory.css';
 
 const table = 'pantry_ph_athletes';
+const avatarBucket = 'pantry-directory-avatars';
 const fields = [['doubles', 'Doubles'], ['mixed', 'Mixed']];
-const columns = 'ph_id,display_name,avatar_url,ph_doubles,ph_mixed,mmp_score,pantry_doubles_reference,pantry_mixed_reference,doubles_1,doubles_2,mixed_1,mixed_2';
+const columns = 'ph_id,display_name,avatar_url,custom_avatar_url,ph_doubles,ph_mixed,mmp_score,lg_score,doubles_1,doubles_2,mixed_1,mixed_2';
 const pageSize = 20;
-const automaticRating = (athlete, key) =>
-  athlete[`pantry_${key}_reference`] ?? athlete[`ph_${key}`] ?? athlete.mmp_score;
+function automaticRating(athlete, key) {
+  const scores = [athlete[`ph_${key}`], athlete.mmp_score, athlete.lg_score].filter(value => value != null);
+  if (!scores.length) return null;
+  const total = scores.reduce((sum, value) => sum + Math.round(Number(value) * 1000), 0);
+  return Math.round(total / scores.length) / 1000;
+}
 function manualRating(athlete, key) {
   const first = athlete[`${key}_1`];
   const second = athlete[`${key}_2`];
@@ -28,13 +33,14 @@ function avatar(athlete) {
   const frame = element('span', 'ph-avatar');
   frame.setAttribute('aria-hidden', 'true');
   frame.textContent = athlete.display_name.trim().split(/\s+/).slice(-2).map(part => part[0]).join('').toLocaleUpperCase('vi');
-  if (athlete.avatar_url?.startsWith('https://')) {
+  const url = athlete.custom_avatar_url ?? athlete.avatar_url;
+  if (url?.startsWith('https://')) {
     const image = element('img');
     image.alt = '';
     image.loading = 'lazy';
     image.referrerPolicy = 'no-referrer';
     image.addEventListener('error', () => image.remove(), {once: true});
-    image.src = athlete.avatar_url;
+    image.src = url;
     frame.append(image);
   }
   return frame;
@@ -89,7 +95,7 @@ export function createPhAthleteDirectory(db, section) {
       const rows = [];
       const batchSize = 500;
       for (let offset = 0; ; offset += batchSize) {
-        const {data, error} = await db.from(table).select(columns).order('source_rank').order('ph_id')
+        const {data, error} = await db.from(table).select(columns).is('removed_at', null).order('source_rank').order('ph_id')
           .range(offset, offset + batchSize - 1);
         if (error) throw error;
         rows.push(...data);
@@ -120,7 +126,75 @@ export function createPhAthleteDirectory(db, section) {
     const {data: {session}} = await db.auth.getSession();
     if (!session || !isOpen()) return;
     const {data: admin} = await db.rpc('is_admin');
-    if (admin === true && isOpen()) renderRatings(rating, athlete, true);
+    if (admin === true && isOpen()) {
+      renderRatings(rating, athlete, true);
+      mountProfileActions(athlete, heading);
+    }
+  }
+
+  function mountProfileActions(athlete, heading) {
+    const actions = element('section', 'ph-admin-actions');
+    const label = element('label', '', 'Ảnh đại diện mới');
+    const input = element('input');
+    input.type = 'file';
+    input.accept = 'image/jpeg,image/png,image/webp';
+    label.append(input);
+    const save = element('button', 'secondary', 'Lưu ảnh đại diện');
+    const remove = element('button', 'danger', 'Xoá VĐV');
+    const feedback = element('p', 'ph-feedback');
+    feedback.setAttribute('role', 'status');
+    save.disabled = true;
+    input.onchange = () => { save.disabled = !input.files.length; };
+    save.onclick = async () => {
+      const file = input.files[0];
+      const extensions = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp'};
+      const extension = extensions[file?.type];
+      if (!extension || file.size > 3145728) {
+        feedback.textContent = 'Chọn ảnh JPG, PNG hoặc WebP tối đa 3 MB.';
+        return;
+      }
+      save.disabled = remove.disabled = input.disabled = true;
+      feedback.textContent = 'Đang lưu ảnh…';
+      try {
+        const path = athlete.ph_id + '/' + crypto.randomUUID() + '.' + extension;
+        const storage = db.storage.from(avatarBucket);
+        const {error: uploadError} = await storage.upload(path, file, {contentType: file.type});
+        if (uploadError) throw uploadError;
+        const {data, error} = await db.from(table).update({custom_avatar_url: storage.getPublicUrl(path).data.publicUrl})
+          .eq('ph_id', athlete.ph_id).is('removed_at', null).select('custom_avatar_url').maybeSingle();
+        if (error || !data) throw error ?? new Error('Profile unavailable');
+        Object.assign(athlete, data);
+        heading.querySelector('.ph-avatar').replaceWith(avatar(athlete));
+        render();
+        input.value = '';
+        feedback.textContent = 'Đã lưu ảnh đại diện.';
+      } catch {
+        feedback.textContent = 'Không lưu được ảnh đại diện. Vui lòng thử lại.';
+      } finally {
+        remove.disabled = input.disabled = false;
+        save.disabled = !input.files.length;
+      }
+    };
+    remove.onclick = async () => {
+      if (!confirm('Xoá “' + athlete.display_name + '” khỏi Bảng điểm Pantry?')) return;
+      save.disabled = remove.disabled = input.disabled = true;
+      feedback.textContent = 'Đang xoá VĐV…';
+      try {
+        const {data, error} = await db.from(table).update({removed_at: new Date().toISOString()})
+          .eq('ph_id', athlete.ph_id).is('removed_at', null).select('ph_id').maybeSingle();
+        if (error || !data) throw error ?? new Error('Profile unavailable');
+        athletes = athletes.filter(row => row !== athlete);
+        page = 0;
+        dialog.close();
+        render();
+      } catch {
+        feedback.textContent = 'Không xoá được VĐV. Hãy tải lại trang và thử lại.';
+        remove.disabled = input.disabled = false;
+        save.disabled = !input.files.length;
+      }
+    };
+    actions.append(label, save, remove, feedback);
+    detail.append(actions);
   }
 
   function renderRatings(container, athlete, admin) {
@@ -169,12 +243,12 @@ export function createPhAthleteDirectory(db, section) {
         save.disabled = true;
         feedback.textContent = 'Đang lưu…';
         try {
-          let update = db.from(table).update(changes).eq('ph_id', athlete.ph_id);
+          let update = db.from(table).update(changes).eq('ph_id', athlete.ph_id).is('removed_at', null);
           for (const key of Object.keys(changes)) update = athlete[key] == null ? update.is(key, null) : update.eq(key, athlete[key]);
           const {data, error} = await update.select(columns).maybeSingle();
           if (error) throw error;
           if (!data) {
-            const current = await db.from(table).select(columns).eq('ph_id', athlete.ph_id).maybeSingle();
+            const current = await db.from(table).select(columns).eq('ph_id', athlete.ph_id).is('removed_at', null).maybeSingle();
             if (current.data) {
               Object.assign(athlete, current.data);
               for (const [key] of fields) form.elements.namedItem(key).value = manualRating(athlete, key) ?? '';
