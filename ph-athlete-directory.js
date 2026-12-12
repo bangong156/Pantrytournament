@@ -7,7 +7,7 @@ const fields = [
   ['mixed_1', 'Mixed ô 1'],
   ['mixed_2', 'Mixed ô 2']
 ];
-const columns = 'ph_id,display_name,avatar_url,ph_doubles,ph_mixed,' + fields.map(([key]) => key).join(',');
+const columns = 'ph_id,display_name,avatar_url,' + fields.map(([key]) => key).join(',');
 const pageSize = 20;
 const score = value => value == null ? '—' : Number(value).toFixed(3);
 const searchKey = value => value.toLocaleLowerCase('vi').normalize('NFD')
@@ -113,16 +113,28 @@ export function createPhAthleteDirectory(db, section) {
     source.href = 'https://phchampionship.vn/athletes/' + encodeURIComponent(athlete.ph_id);
     source.target = '_blank';
     source.rel = 'noopener noreferrer';
-    reference.append(element('h3', '', 'Điểm PH gốc'),
-      element('p', '', 'Doubles ' + score(athlete.ph_doubles) + ' · Mixed ' + score(athlete.ph_mixed)), source);
+    const sourceScores = element('p', '', 'Đang tải điểm PH…');
+    sourceScores.setAttribute('role', 'status');
+    reference.append(element('h3', '', 'Điểm PH gốc'), sourceScores, source);
     const rating = element('div');
     detail.replaceChildren(heading, rating, reference);
     renderRatings(rating, athlete, false);
     dialog.showModal();
-    const {data: {session}} = await db.auth.getSession();
-    if (!session || selected !== athlete) return;
-    const {data: admin} = await db.rpc('is_admin');
-    if (admin === true && selected === athlete) renderRatings(rating, athlete, true);
+    const isOpen = () => dialog.open && heading.isConnected && selected === athlete;
+    const showSourceScores = async () => {
+      const {data, error} = await db.from(table).select('ph_doubles,ph_mixed')
+        .eq('ph_id', athlete.ph_id).maybeSingle();
+      if (!isOpen()) return;
+      sourceScores.textContent = error || !data ? 'Không tải được điểm PH.' :
+        'Doubles ' + score(data.ph_doubles) + ' · Mixed ' + score(data.ph_mixed);
+    };
+    const showAdminRatings = async () => {
+      const {data: {session}} = await db.auth.getSession();
+      if (!session || !isOpen()) return;
+      const {data: admin} = await db.rpc('is_admin');
+      if (admin === true && isOpen()) renderRatings(rating, athlete, true);
+    };
+    await Promise.all([showSourceScores(), showAdminRatings()]);
   }
 
   function renderRatings(container, athlete, admin) {
