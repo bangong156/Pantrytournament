@@ -7,8 +7,11 @@ const fields = [
   ['mixed_1', 'Mixed ô 1'],
   ['mixed_2', 'Mixed ô 2']
 ];
-const columns = 'ph_id,display_name,avatar_url,' + fields.map(([key]) => key).join(',');
+const columns = 'ph_id,display_name,avatar_url,pantry_doubles_reference,pantry_mixed_reference,' + fields.map(([key]) => key).join(',');
 const pageSize = 20;
+const referenceRating = (athlete, key) => key.startsWith('doubles_')
+  ? athlete.pantry_doubles_reference : athlete.pantry_mixed_reference;
+const pantryRating = (athlete, key) => athlete[key] ?? referenceRating(athlete, key);
 const score = value => value == null ? '—' : Number(value).toFixed(3);
 const searchKey = value => value.toLocaleLowerCase('vi').normalize('NFD')
   .replace(/\p{M}/gu, '').replaceAll('đ', 'd').trim();
@@ -65,7 +68,7 @@ export function createPhAthleteDirectory(db, section) {
       profile.append(avatar(athlete), element('span', '', athlete.display_name));
       profile.onclick = () => void openDetail(athlete);
       name.append(profile);
-      row.append(name, ...fields.map(([key]) => element('td', 'ph-score', score(athlete[key]))));
+      row.append(name, ...fields.map(([key]) => element('td', 'ph-score', score(pantryRating(athlete, key)))));
       fragment.append(row);
     }
     tbody.replaceChildren(fragment);
@@ -109,7 +112,7 @@ export function createPhAthleteDirectory(db, section) {
     name.id = 'phDetailName';
     heading.append(avatar(athlete), name);
     const reference = element('div', 'ph-reference');
-    const sourceScores = element('p', '', 'Đang tải điểm PH…');
+    const sourceScores = element('p', '', 'Đang tải điểm tham chiếu…');
     sourceScores.setAttribute('role', 'status');
     reference.append(element('h3', '', 'Điểm tham chiếu'), sourceScores);
     const rating = element('div');
@@ -118,11 +121,23 @@ export function createPhAthleteDirectory(db, section) {
     dialog.showModal();
     const isOpen = () => dialog.open && heading.isConnected && selected === athlete;
     const showSourceScores = async () => {
-      const {data, error} = await db.from(table).select('ph_doubles,ph_mixed')
+      const {data, error} = await db.from(table).select('ph_doubles,ph_mixed,mmp_score')
         .eq('ph_id', athlete.ph_id).maybeSingle();
       if (!isOpen()) return;
-      sourceScores.textContent = error || !data ? 'Không tải được điểm PH.' :
-        'PH Championship · Doubles ' + score(data.ph_doubles) + ' · Mixed ' + score(data.ph_mixed);
+      if (error || !data) {
+        sourceScores.textContent = 'Không tải được điểm tham chiếu.';
+        return;
+      }
+      const ratings = [];
+      if (data.ph_doubles != null || data.ph_mixed != null) {
+        ratings.push('PH · Doubles ' + score(data.ph_doubles) + ' · Mixed ' + score(data.ph_mixed));
+      }
+      if (data.mmp_score != null) ratings.push('MMP · ' + score(data.mmp_score));
+      if (ratings.length) {
+        sourceScores.replaceChildren(...ratings.map(value => element('span', 'ph-source-score', value)));
+      } else {
+        sourceScores.textContent = 'Chưa có điểm tham chiếu.';
+      }
     };
     const showAdminRatings = async () => {
       const {data: {session}} = await db.auth.getSession();
@@ -145,12 +160,13 @@ export function createPhAthleteDirectory(db, section) {
         input.min = '0';
         input.max = '10';
         input.step = '0.001';
-        input.placeholder = 'Chưa chấm';
+        const automatic = referenceRating(athlete, key);
+        input.placeholder = automatic == null ? 'Chưa chấm' : 'Tự tính: ' + score(automatic);
         input.value = athlete[key] ?? '';
         input.name = key;
         item.append(input);
       } else {
-        item.append(element('strong', '', score(athlete[key])));
+        item.append(element('strong', '', score(pantryRating(athlete, key))));
       }
       grid.append(item);
     }

@@ -83,3 +83,5 @@
   .ph-table .ph-avatar { width: 34px; height: 34px; }
   .ph-person { gap: 6px; font-size: .9rem; }
 }
+
+.ph-source-score { display: block; }
