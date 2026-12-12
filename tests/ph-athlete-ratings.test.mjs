@@ -51,11 +51,17 @@ test('PH profiles have one row per provider ID and only admins can edit independ
       grant insert on storage.objects to authenticated;
     `);
     await db.exec(await readFile(new URL('../supabase/migrations/20261212173603_lg_and_athlete_moderation.sql', import.meta.url), 'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/20261212174041_ypp_athlete_ratings.sql', import.meta.url), 'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/20261212174606_admin_edit_athlete_gender.sql', import.meta.url), 'utf8'));
     await db.exec("set role authenticated; set test.admin='no'");
     assert.deepEqual((await db.query("update public.pantry_ph_athletes set removed_at=now() returning ph_id")).rows, []);
+    assert.deepEqual((await db.query("update public.pantry_ph_athletes set directory_gender='female' returning ph_id")).rows, []);
     await assert.rejects(db.exec("insert into storage.objects values ('pantry-directory-avatars')"), {code: '42501'});
     await db.exec("set test.admin='yes'");
     await db.exec("insert into storage.objects values ('pantry-directory-avatars')");
+    assert.equal((await db.query("update public.pantry_ph_athletes set directory_gender='female' " + first + ' returning directory_gender')).rows[0].directory_gender, 'female');
+    await assert.rejects(db.exec("update public.pantry_ph_athletes set directory_gender='invalid' " + first), {code: '23514'});
+    assert.equal((await db.query("update public.pantry_ph_athletes set directory_gender=null " + first + ' returning directory_gender')).rows[0].directory_gender, null);
     await db.exec("update public.pantry_ph_athletes set custom_avatar_url='https://example.com/avatar.jpg',removed_at=now() " + first);
     assert.equal((await db.query('select count(*)::int as total from public.pantry_ph_athletes')).rows[0].total, 2);
     await db.exec('reset role; set role anon');

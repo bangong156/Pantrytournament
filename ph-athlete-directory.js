@@ -79,6 +79,7 @@ export function createPhAthleteDirectory(db, section) {
       return a.display_name.localeCompare(b.display_name, 'vi') || a.ph_id.localeCompare(b.ph_id);
     });
     const pages = Math.ceil(filtered.length / pageSize);
+    page = Math.min(page, Math.max(0, pages - 1));
     const start = page * pageSize;
     const fragment = document.createDocumentFragment();
     for (const [index, athlete] of filtered.slice(start, start + pageSize).entries()) {
@@ -236,7 +237,14 @@ export function createPhAthleteDirectory(db, section) {
     }
     form.append(grid);
     if (admin) {
-      const save = element('button', '', 'Lưu điểm Pantry');
+      const genderLabel = element('label', '', 'Giới tính');
+      const genderInput = element('select');
+      genderInput.name = 'directory_gender';
+      genderInput.append(new Option('Chưa rõ', ''), new Option('Nam', 'male'), new Option('Nữ', 'female'));
+      genderInput.value = athlete.directory_gender ?? '';
+      genderLabel.append(genderInput);
+      form.append(genderLabel);
+      const save = element('button', '', 'Lưu thay đổi');
       save.type = 'submit';
       const feedback = element('p', 'ph-feedback');
       feedback.setAttribute('role', 'status');
@@ -251,8 +259,10 @@ export function createPhAthleteDirectory(db, section) {
           changes[`${key}_1`] = rating;
           changes[`${key}_2`] = rating;
         }
+        const newGender = genderInput.value || null;
+        if (newGender !== athlete.directory_gender) changes.directory_gender = newGender;
         if (!Object.keys(changes).length) {
-          feedback.textContent = 'Điểm Pantry chưa thay đổi.';
+          feedback.textContent = 'Hồ sơ chưa có thay đổi.';
           return;
         }
         save.disabled = true;
@@ -267,16 +277,17 @@ export function createPhAthleteDirectory(db, section) {
             if (current.data) {
               Object.assign(athlete, current.data);
               for (const [key] of fields) form.elements.namedItem(key).value = manualRating(athlete, key) ?? '';
+              genderInput.value = athlete.directory_gender ?? '';
               render();
             }
-            feedback.textContent = 'Điểm đã thay đổi hoặc bạn không còn quyền sửa. Kiểm tra lại trước khi lưu.';
+            feedback.textContent = 'Hồ sơ đã thay đổi hoặc bạn không còn quyền sửa. Kiểm tra lại trước khi lưu.';
             return;
           }
           Object.assign(athlete, data);
           render();
-          feedback.textContent = 'Đã lưu điểm Pantry.';
+          feedback.textContent = 'Đã lưu thay đổi.';
         } catch {
-          feedback.textContent = 'Không lưu được điểm. Vui lòng thử lại.';
+          feedback.textContent = 'Không lưu được thay đổi. Vui lòng thử lại.';
         } finally {
           save.disabled = false;
         }
