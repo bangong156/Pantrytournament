@@ -1,17 +1,18 @@
 import './ph-athlete-directory.css';
 
 const table = 'pantry_ph_athletes';
-const fields = [
-  ['doubles_1', 'Doubles ô 1'],
-  ['doubles_2', 'Doubles ô 2'],
-  ['mixed_1', 'Mixed ô 1'],
-  ['mixed_2', 'Mixed ô 2']
-];
-const columns = 'ph_id,display_name,avatar_url,pantry_doubles_reference,pantry_mixed_reference,' + fields.map(([key]) => key).join(',');
+const fields = [['doubles', 'Doubles'], ['mixed', 'Mixed']];
+const columns = 'ph_id,display_name,avatar_url,ph_doubles,ph_mixed,mmp_score,pantry_doubles_reference,pantry_mixed_reference,doubles_1,doubles_2,mixed_1,mixed_2';
 const pageSize = 20;
-const referenceRating = (athlete, key) => key.startsWith('doubles_')
-  ? athlete.pantry_doubles_reference : athlete.pantry_mixed_reference;
-const pantryRating = (athlete, key) => athlete[key] ?? referenceRating(athlete, key);
+const automaticRating = (athlete, key) =>
+  athlete[`pantry_${key}_reference`] ?? athlete[`ph_${key}`] ?? athlete.mmp_score;
+function manualRating(athlete, key) {
+  const first = athlete[`${key}_1`];
+  const second = athlete[`${key}_2`];
+  if (first == null || second == null) return first ?? second;
+  return Math.round((Math.round(first * 1000) + Math.round(second * 1000)) / 2) / 1000;
+}
+const pantryRating = (athlete, key) => manualRating(athlete, key) ?? automaticRating(athlete, key);
 const score = value => value == null ? '—' : Number(value).toFixed(3);
 const searchKey = value => value.toLocaleLowerCase('vi').normalize('NFD')
   .replace(/\p{M}/gu, '').replaceAll('đ', 'd').trim();
@@ -111,41 +112,15 @@ export function createPhAthleteDirectory(db, section) {
     const name = element('h2', '', athlete.display_name);
     name.id = 'phDetailName';
     heading.append(avatar(athlete), name);
-    const reference = element('div', 'ph-reference');
-    const sourceScores = element('p', '', 'Đang tải điểm tham chiếu…');
-    sourceScores.setAttribute('role', 'status');
-    reference.append(element('h3', '', 'Điểm tham chiếu'), sourceScores);
     const rating = element('div');
-    detail.replaceChildren(heading, rating, reference);
+    detail.replaceChildren(heading, rating);
     renderRatings(rating, athlete, false);
     dialog.showModal();
     const isOpen = () => dialog.open && heading.isConnected && selected === athlete;
-    const showSourceScores = async () => {
-      const {data, error} = await db.from(table).select('ph_doubles,ph_mixed,mmp_score')
-        .eq('ph_id', athlete.ph_id).maybeSingle();
-      if (!isOpen()) return;
-      if (error || !data) {
-        sourceScores.textContent = 'Không tải được điểm tham chiếu.';
-        return;
-      }
-      const ratings = [];
-      if (data.ph_doubles != null || data.ph_mixed != null) {
-        ratings.push('PH · Doubles ' + score(data.ph_doubles) + ' · Mixed ' + score(data.ph_mixed));
-      }
-      if (data.mmp_score != null) ratings.push('MMP · ' + score(data.mmp_score));
-      if (ratings.length) {
-        sourceScores.replaceChildren(...ratings.map(value => element('span', 'ph-source-score', value)));
-      } else {
-        sourceScores.textContent = 'Chưa có điểm tham chiếu.';
-      }
-    };
-    const showAdminRatings = async () => {
-      const {data: {session}} = await db.auth.getSession();
-      if (!session || !isOpen()) return;
-      const {data: admin} = await db.rpc('is_admin');
-      if (admin === true && isOpen()) renderRatings(rating, athlete, true);
-    };
-    await Promise.all([showSourceScores(), showAdminRatings()]);
+    const {data: {session}} = await db.auth.getSession();
+    if (!session || !isOpen()) return;
+    const {data: admin} = await db.rpc('is_admin');
+    if (admin === true && isOpen()) renderRatings(rating, athlete, true);
   }
 
   function renderRatings(container, athlete, admin) {
@@ -160,9 +135,9 @@ export function createPhAthleteDirectory(db, section) {
         input.min = '0';
         input.max = '10';
         input.step = '0.001';
-        const automatic = referenceRating(athlete, key);
+        const automatic = automaticRating(athlete, key);
         input.placeholder = automatic == null ? 'Chưa chấm' : 'Tự tính: ' + score(automatic);
-        input.value = athlete[key] ?? '';
+        input.value = manualRating(athlete, key) ?? '';
         input.name = key;
         item.append(input);
       } else {
@@ -179,10 +154,14 @@ export function createPhAthleteDirectory(db, section) {
       form.append(save, feedback);
       form.onsubmit = async event => {
         event.preventDefault();
-        const changes = Object.fromEntries(fields.map(([key]) => {
+        const changes = {};
+        for (const [key] of fields) {
           const value = form.elements.namedItem(key).value;
-          return [key, value === '' ? null : Number(value)];
-        }).filter(([key, value]) => value !== athlete[key]));
+          const rating = value === '' ? null : Number(value);
+          if (rating === manualRating(athlete, key)) continue;
+          changes[`${key}_1`] = rating;
+          changes[`${key}_2`] = rating;
+        }
         if (!Object.keys(changes).length) {
           feedback.textContent = 'Điểm Pantry chưa thay đổi.';
           return;
@@ -198,7 +177,7 @@ export function createPhAthleteDirectory(db, section) {
             const current = await db.from(table).select(columns).eq('ph_id', athlete.ph_id).maybeSingle();
             if (current.data) {
               Object.assign(athlete, current.data);
-              for (const [key] of fields) form.elements.namedItem(key).value = athlete[key] ?? '';
+              for (const [key] of fields) form.elements.namedItem(key).value = manualRating(athlete, key) ?? '';
               render();
             }
             feedback.textContent = 'Điểm đã thay đổi hoặc bạn không còn quyền sửa. Kiểm tra lại trước khi lưu.';

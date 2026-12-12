@@ -16,10 +16,9 @@
 .ph-search { flex: 0 1 330px; margin: 0; }
 .ph-search input { margin-top: 4px; background: #fffefa; }
 .ph-table-scroll { overflow-x: auto; border: 1px solid #d9dece; border-radius: 12px; }
-.ph-table { border-collapse: collapse; width: 100%; min-width: 600px; background: #fffdf6; }
+.ph-table { border-collapse: collapse; width: 100%; background: #fffdf6; }
 .ph-table th, .ph-table td { padding: 9px 12px; text-align: center; }
 .ph-table thead { background: #34482c; color: white; }
-.ph-table thead tr + tr th { padding-top: 4px; background: #405637; font-size: .8rem; }
 .ph-table td { border-top: 1px solid #e5e8dc; }
 .ph-table tr:nth-child(even) td { background: #f5f6ee; }
 .ph-table .ph-name, .ph-table .ph-name-heading { text-align: left; }
@@ -74,14 +73,8 @@
 .ph-rating-grid + button { margin-top: 10px; }
 .ph-feedback { margin-bottom: 0; }
 .ph-feedback:empty { display: none; }
-.ph-reference { margin-top: 18px; padding-top: 12px; border-top: 1px solid #d9dece; }
-.ph-reference h3, .ph-reference p { margin: 0 0 7px; }
 @media (max-width: 650px) {
-  .ph-table { min-width: 525px; }
   .ph-table th, .ph-table td { padding-inline: 7px; }
-  .ph-table .ph-name { width: 175px; }
   .ph-table .ph-avatar { width: 34px; height: 34px; }
   .ph-person { gap: 6px; font-size: .9rem; }
 }
-
-.ph-source-score { display: block; }
