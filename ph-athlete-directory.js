@@ -3,10 +3,10 @@ import './ph-athlete-directory.css';
 const table = 'pantry_ph_athletes';
 const avatarBucket = 'pantry-directory-avatars';
 const fields = [['doubles', 'Doubles'], ['mixed', 'Mixed']];
-const columns = 'ph_id,display_name,avatar_url,custom_avatar_url,ph_doubles,ph_mixed,mmp_score,lg_score,doubles_1,doubles_2,mixed_1,mixed_2';
+const columns = 'ph_id,display_name,avatar_url,custom_avatar_url,ph_doubles,ph_mixed,mmp_score,lg_score,ypp_score,directory_gender,doubles_1,doubles_2,mixed_1,mixed_2';
 const pageSize = 20;
 function automaticRating(athlete, key) {
-  const scores = [athlete[`ph_${key}`], athlete.mmp_score, athlete.lg_score].filter(value => value != null);
+  const scores = [athlete[`ph_${key}`], athlete.mmp_score, athlete.lg_score, athlete.ypp_score].filter(value => value != null);
   if (!scores.length) return null;
   const total = scores.reduce((sum, value) => sum + Math.round(Number(value) * 1000), 0);
   return Math.round(total / scores.length) / 1000;
@@ -48,6 +48,8 @@ function avatar(athlete) {
 
 export function createPhAthleteDirectory(db, section) {
   const search = section.querySelector('#phSearch');
+  const gender = section.querySelector('#phGender');
+  const sort = section.querySelector('#phSort');
   const tbody = section.querySelector('tbody');
   const status = section.querySelector('#phStatus');
   const retry = section.querySelector('#phRetry');
@@ -62,7 +64,20 @@ export function createPhAthleteDirectory(db, section) {
   function render() {
     if (!loaded) return;
     const query = searchKey(search.value);
-    const filtered = athletes.filter(athlete => searchKey(athlete.display_name).includes(query));
+    const [sortField, direction] = sort.value.split('-');
+    const filtered = athletes.filter(athlete =>
+      (gender.value === 'all' || gender.value === (athlete.directory_gender ?? 'unknown')) &&
+      searchKey(athlete.display_name).includes(query)
+    );
+    filtered.sort((a, b) => {
+      if (sortField !== 'name') {
+        const first = pantryRating(a, sortField), second = pantryRating(b, sortField);
+        if (first == null && second != null) return 1;
+        if (first != null && second == null) return -1;
+        if (first != null && first !== second) return direction === 'asc' ? first - second : second - first;
+      }
+      return a.display_name.localeCompare(b.display_name, 'vi') || a.ph_id.localeCompare(b.ph_id);
+    });
     const pages = Math.ceil(filtered.length / pageSize);
     const start = page * pageSize;
     const fragment = document.createDocumentFragment();
@@ -270,7 +285,10 @@ export function createPhAthleteDirectory(db, section) {
     container.replaceChildren(element('h3', '', 'Điểm Pantry'), form);
   }
 
-  search.addEventListener('input', () => { page = 0; render(); });
+  const resetPage = () => { page = 0; render(); };
+  search.addEventListener('input', resetPage);
+  gender.addEventListener('change', resetPage);
+  sort.addEventListener('change', resetPage);
   previous.onclick = () => { page--; render(); };
   next.onclick = () => { page++; render(); };
   retry.onclick = () => void load();
