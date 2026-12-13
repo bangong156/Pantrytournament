@@ -1,11 +1,13 @@
+import {bindAthleteRegistration} from './athlete-registration.js';
 import {createPhAthleteDirectory} from './ph-athlete-directory.js';
 import { loginEmail } from './account-login.js';
 import {createClient} from '@supabase/supabase-js';
 const db=createClient('https://duuklzzxpegptsarcbqq.supabase.co','sb_publishable_FmGKX67AD3M4QvCuL3dSyg_w0X5vIX9');
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
-let athletes=[],events=[];
-const phDirectory=createPhAthleteDirectory(db,$('phDirectory'));
+let athletes=[];
+const registration=bindAthleteRegistration(db,async()=>{await load();await phDirectory.refresh()});
+const phDirectory=createPhAthleteDirectory(db,$('phDirectory'),registration.open);
 function tab(type){
  $('profileSection').classList.add('hidden');
  $('adminAthleteSection').classList.add('hidden');
@@ -21,17 +23,17 @@ function tab(type){
 $('tabPh').onclick=()=>{location.hash='list';tab('ph')};
 $('tabList').onclick=()=>{location.hash='registered';tab('list')};
 $('tabRegister').onclick=()=>{location.hash='register';tab('register')};
+$('tabEventRegistration').onclick=()=>{
+ location.hash='list';
+ tab('ph');
+ $('directoryRegistrationHint').classList.remove('hidden');
+ $('phSearch').focus();
+ $('phSearch').scrollIntoView({block:'nearest'});
+};
 async function load(){
- const [a,e]=await Promise.all([db.rpc('pantry_athlete_public_list'),db.rpc('pantry_open_registrations')]);
+ const a=await db.rpc('pantry_athlete_public_list');
  if(a.error)$('athleteList').textContent='Không tải được danh sách: '+a.error.message;
  else{athletes=a.data||[];renderAthletes()}
- if(e.error)$('openEvents').textContent='Không tải được giải: '+e.error.message;
- else{
-  events=e.data||[];
-  $('openEvents').innerHTML=events.length?events.map(x=>'<label class="event"><input type="checkbox" name="event" value="'+esc(x.event_id)+'"> <b>'+esc(x.tournament)+'</b> · '+esc(x.event)+' · '+esc(x.date||'')+'</label>').join(''):'<p class="muted">Hiện chưa có giải ở trạng thái mở đăng ký.</p>';
-  $('openEvents').querySelectorAll('input').forEach(i=>i.onchange=updatePartner);
- }
- $('partnerSelect').innerHTML='<option value="">-- Chọn partner --</option>'+athletes.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+' ('+esc(x.nickname)+')</option>').join('');
 }
 function renderAthletes(){
  const q=$('search').value.toLocaleLowerCase('vi').trim();
@@ -51,41 +53,15 @@ async function showAthleteProfile(id){
  const events=p.events||[],scores=[['PVNA',p.pvna_rating],[(p.other_system&&p.other_system!=='Không có')?p.other_system:'Hệ thống khác',p.other_rating],['Tự chấm',p.self_rating]];
  const eventHtml=events.length?'<ul class="profile-events">'+events.map(ev=>'<li><b>'+esc(ev.tournament)+'</b> · '+esc(ev.event||'Nội dung chính')+'<small>'+esc(ev.date||'')+' · '+esc(ev.status||'')+(ev.partner?' · Partner: '+esc(ev.partner):'')+'</small></li>').join('')+'</ul>':'<p class="muted">Chưa đăng ký giải nào tại hệ thống.</p>';
  $('profileContent').innerHTML='<div class="profile-hero"><img class="profile-portrait" src="'+esc(p.portrait)+'" alt="Ảnh VĐV '+esc(p.name)+'"><div><h2>'+esc(p.name)+'</h2><p><b>Nickname:</b> '+esc(p.nickname)+'</p><p><b>Giới tính:</b> '+esc(p.gender||'Chưa cập nhật')+'</p><p><b>SĐT:</b> Được bảo mật</p></div></div><h3>Điểm trình</h3><div class="profile-details">'+scores.map(([name,score])=>'<div class="profile-stat"><small>'+esc(name)+'</small><strong>'+esc(score??'Chưa có')+'</strong></div>').join('')+'</div><h3>Giải đã tham gia / đăng ký</h3>'+eventHtml+'<h3>Thành tích</h3><p class="muted">Chưa có thành tích thi đấu được xác nhận và liên kết với hồ sơ này.</p>';
+ const register=document.createElement('button');
+ register.type='button';
+ register.textContent='Đăng ký giải';
+ register.onclick=()=>void registration.open({id:p.id,name:p.name,directory:false});
+ $('profileContent').prepend(register);
  location.hash='profile/'+encodeURIComponent(id);
  $('profileSection').scrollIntoView({behavior:'smooth',block:'start'});
 }
 
-function updatePartner(){
- const selected=!!document.querySelector('input[name=event]:checked');
- const later=$('partnerLater').checked;
- const fresh=selected&&!later&&$('newPartnerToggle').checked;
- $('partnerSection').classList.toggle('hidden',!selected);
- $('partnerNow').classList.toggle('hidden',later);
- $('newPartnerFields').classList.toggle('hidden',!fresh);
- const picker=$('partnerSelect');
- picker.disabled=!selected||later||fresh;
- picker.required=selected&&!later&&!fresh;
- document.querySelectorAll('#newPartnerFields input,#newPartnerFields select').forEach(input=>{
-  input.disabled=!fresh;
-  if(fresh){
-   const name=input.name;
-   input.required=['partner_full_name','partner_nickname','partner_portrait','partner_other_system'].includes(name)
-    ||name==='partner_other_rating'&&$('registerForm').elements.namedItem('partner_other_system').value!=='Không có'
-    ||name==='partner_pvna_phone'&&!$('registerForm').elements.namedItem('partner_no_pvna').checked;
-  }else input.required=false;
- });
- if(fresh){
-  const form=$('registerForm');
-  const absent=form.elements.namedItem('partner_no_pvna').checked;
-  form.elements.namedItem('partner_pvna_phone').disabled=absent;
-  form.elements.namedItem('partner_pvna_rating').disabled=absent;
-  const noSystem=form.elements.namedItem('partner_other_system').value==='Không có';
-  form.elements.namedItem('partner_other_rating').disabled=noSystem;
-  form.elements.namedItem('partner_other_rating').required=!noSystem;
- }
-}
-$('partnerLater').onchange=updatePartner;
-$('newPartnerToggle').onchange=updatePartner;
 async function upload(file){
  if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>3145728)throw Error('Ảnh phải là JPG, PNG hoặc WEBP và không quá 3MB.');
  const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';
@@ -94,18 +70,18 @@ async function upload(file){
  if(error)throw error;
  return db.storage.from('pantry-athlete-portraits').getPublicUrl(path).data.publicUrl;
 }
-function bindRating(prefix=''){
- const form=$('registerForm'),name=k=>form.elements.namedItem(prefix+k);
+function bindRating(){
+ const form=$('registerForm'),name=k=>form.elements.namedItem(k);
  const select=name('other_system'),rating=name('other_rating'),noPvna=name('no_pvna'),phone=name('pvna_phone'),pvna=name('pvna_rating');
  const updateSystem=()=>{const absent=select.value==='Không có';rating.disabled=absent;rating.required=!absent;if(absent)rating.value='';rating.placeholder=absent?'Không áp dụng':'Nhập điểm *'};
  const updatePvna=()=>{const absent=noPvna.checked;phone.disabled=absent;phone.required=!absent;pvna.disabled=absent;if(absent){phone.value='';pvna.value=''}};
- select.addEventListener('change',()=>{updateSystem();if(prefix)updatePartner()});noPvna.addEventListener('change',()=>{updatePvna();if(prefix)updatePartner()});updateSystem();updatePvna();
+ select.addEventListener('change',updateSystem);noPvna.addEventListener('change',updatePvna);updateSystem();updatePvna();
 }
-bindRating();bindRating('partner_');
+bindRating();
 const PVNA_ENDPOINT='https://duuklzzxpegptsarcbqq.supabase.co/functions/v1/pvna-phone-search';
 const PVNA_KEY='sb_publishable_FmGKX67AD3M4QvCuL3dSyg_w0X5vIX9';
-function setupPvnaLookup(prefix='',statusId='pvnaLookupStatus'){
- const form=$('registerForm'),phone=form.elements.namedItem(prefix+'pvna_phone'),rating=form.elements.namedItem(prefix+'pvna_rating'),noPvna=form.elements.namedItem(prefix+'no_pvna'),status=$(statusId);
+function setupPvnaLookup(){
+ const form=$('registerForm'),phone=form.elements.namedItem('pvna_phone'),rating=form.elements.namedItem('pvna_rating'),noPvna=form.elements.namedItem('no_pvna'),status=$('pvnaLookupStatus');
  let timer,sequence=0;
  const normalized=v=>{let n=String(v||'').replace(/[\s().-]/g,'');if(n.startsWith('+84'))n='0'+n.slice(3);else if(n.startsWith('84')&&n.length===11)n='0'+n.slice(2);return n};
  const run=async()=>{
@@ -129,24 +105,32 @@ function setupPvnaLookup(prefix='',statusId='pvnaLookupStatus'){
  phone.addEventListener('blur',()=>{clearTimeout(timer);void run()});
  noPvna.addEventListener('change',()=>{clearTimeout(timer);sequence++;rating.value='';status.textContent=noPvna.checked?'Đã chọn Chưa có PVNA.':'Nhập SĐT để tự động tra cứu PVNA.'});
 }
-setupPvnaLookup();setupPvnaLookup('partner_','partnerPvnaLookupStatus');
-const fields=(form,prefix='')=>Object.fromEntries(['full_name','nickname','gender','pvna_phone','pvna_rating','other_system','other_rating','self_rating'].map(k=>[k,prefix&&k==='gender'?form.querySelector('input[name="partner_gender"]:checked')?.value||'':k==='gender'?form.querySelector('input[name="gender"]:checked')?.value||'':form.elements.namedItem(prefix+k)?.value?.trim()||'']));
+setupPvnaLookup();
 $('registerForm').onsubmit=async ev=>{
- ev.preventDefault();const form=ev.currentTarget,button=$('submitRegistration');$('message').textContent='';
- const checked=[...document.querySelectorAll('input[name=event]:checked')].map(x=>({event_id:x.value}));
- 
- const later=$('partnerLater').checked,fresh=!later&&$('newPartnerToggle').checked,existing=later?'':$('partnerSelect').value;
- if(checked.length&&!later&&!fresh&&!existing){$('message').textContent='Vui lòng chọn partner, đăng ký giúp partner hoặc chọn Thêm Partner sau.';return}
- button.disabled=true;button.textContent='Đang gửi…';
+ ev.preventDefault();
+ const form=ev.currentTarget,button=$('submitRegistration'),message=$('message');
+ message.textContent='';
+ button.disabled=true;
+ button.textContent='Đang gửi…';
  try{
-  const profile=fields(form);if(form.elements.namedItem('no_pvna').checked)profile.pvna_phone='Chưa có PVNA';profile.portrait_url=await upload(form.elements.namedItem('portrait').files[0]);
-  let partner=!checked.length||later?null:fresh?fields(form,'partner_'):{existing_id:existing};
-  if(checked.length&&fresh){if(!partner.gender)throw Error('Vui lòng chọn giới tính Partner.');if(form.elements.namedItem('partner_no_pvna').checked)partner.pvna_phone='Chưa có PVNA';if(!partner.other_system||partner.other_system!=='Không có'&&!partner.other_rating)throw Error('Vui lòng chọn hệ thống điểm và nhập điểm partner (hoặc chọn Không có).');if(!partner.full_name||!partner.nickname||partner.pvna_phone.length<8)throw Error('Điền đủ thông tin partner.');partner.portrait_url=await upload(form.elements.namedItem('partner_portrait').files[0])}
-  const {error}=await db.rpc('pantry_register_athlete',{p_profile:profile,p_entries:checked,p_partner:partner});
+  const keys=['full_name','nickname','gender','pvna_phone','pvna_rating','other_system','other_rating','self_rating'];
+  const profile=Object.fromEntries(keys.map(key=>[key,form.elements.namedItem(key).value.trim()]));
+  if(form.elements.no_pvna.checked)profile.pvna_phone='Chưa có PVNA';
+  profile.portrait_url=await upload(form.elements.portrait.files[0]);
+  const {error}=await db.rpc('pantry_register_athlete',{p_profile:profile,p_entries:[]});
   if(error)throw error;
-  form.reset();$('partnerNow').classList.remove('hidden');for(const p of ['','partner_']){const sys=form.elements.namedItem(p+'other_system'),score=form.elements.namedItem(p+'other_rating'),phone=form.elements.namedItem(p+'pvna_phone'),pvna=form.elements.namedItem(p+'pvna_rating');score.disabled=false;score.required=!p;phone.disabled=false;phone.required=!p;pvna.disabled=false;sys.value='';} updatePartner();$('message').style.color='#2c7335';$('message').textContent=checked.length?'Đăng ký hồ sơ và giải thành công!':'Đăng ký hồ sơ VĐV thành công!';await load();
- }catch(e){$('message').style.color='#ad382e';$('message').textContent='Đăng ký thất bại: '+e.message}
- finally{button.disabled=false;button.textContent='Gửi đăng ký'}
+  form.reset();
+  form.elements.no_pvna.dispatchEvent(new Event('change'));
+  form.elements.other_system.dispatchEvent(new Event('change'));
+  message.style.color='#2c7335';
+  message.textContent='Đã gửi hồ sơ. Hồ sơ sẽ lên bảng sau khi admin duyệt.';
+ }catch(error){
+  message.style.color='#ad382e';
+  message.textContent='Đăng ký thất bại: '+error.message;
+ }finally{
+  button.disabled=false;
+  button.textContent='Gửi hồ sơ';
+ }
 };
 
 let adminAthletes=[];
@@ -154,7 +138,7 @@ const adminMessage=text=>{$('adminAthleteMessage').textContent=text};
 async function loadAdminAthletes(){
  const {data,error}=await db.rpc('pantry_admin_athletes');
  if(error){adminMessage('Không tải được hồ sơ: '+error.message);return}
- adminAthletes=data||[];$('adminAthleteWorkspace').classList.remove('hidden');$('adminAthleteLogin').classList.add('hidden');renderAdminAthletes();
+ adminAthletes=data||[];$('adminAthleteWorkspace').classList.remove('hidden');$('adminAthleteLogin').classList.add('hidden');renderAdminAthletes();void registration.loadReview();
 }
 function renderAdminAthletes(){
  const q=$('adminAthleteSearch').value.trim().toLocaleLowerCase('vi');
@@ -201,5 +185,4 @@ $('adminAthleteEdit').onsubmit=async e=>{
 if(location.hash==='#register')tab('register');
 else if(location.hash.startsWith('#profile/'))void showAthleteProfile(decodeURIComponent(location.hash.slice(9)));
 else tab(location.hash==='#registered'?'list':'ph');
-updatePartner();
 load();

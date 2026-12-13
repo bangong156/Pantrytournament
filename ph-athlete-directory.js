@@ -47,7 +47,7 @@ function avatar(athlete) {
   return frame;
 }
 
-export function createPhAthleteDirectory(db, section) {
+export function createPhAthleteDirectory(db, section, openRegistration) {
   const search = section.querySelector('#phSearch');
   const gender = section.querySelector('#phGender');
   const sort = section.querySelector('#phSort');
@@ -136,7 +136,13 @@ export function createPhAthleteDirectory(db, section) {
     name.id = 'phDetailName';
     heading.append(avatar(athlete), name);
     const rating = element('div');
-    detail.replaceChildren(heading, rating);
+    const register = element('button', 'secondary', 'Đăng ký giải');
+    register.type = 'button';
+    register.onclick = () => {
+      dialog.close();
+      void openRegistration({id: athlete.ph_id, name: displayName(athlete), directory: true});
+    };
+    detail.replaceChildren(heading, rating, register);
     renderRatings(rating, athlete, false);
     dialog.showModal();
     const isOpen = () => dialog.open && heading.isConnected && selected === athlete;
@@ -336,5 +342,5 @@ export function createPhAthleteDirectory(db, section) {
   retry.onclick = () => void load();
   dialog.querySelector('#phClose').onclick = () => dialog.close();
   dialog.addEventListener('close', () => { selected = null; });
-  return {load};
+  return {load, refresh: () => { loaded = false; return load(); }};
 }

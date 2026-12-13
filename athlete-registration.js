@@ -1,0 +1,140 @@
+const get = id => document.getElementById(id);
+
+export function bindAthleteRegistration(db, onProfileApproved) {
+  const dialog = get('eventRegistrationDialog');
+  const form = get('eventRegistrationForm');
+  const tournament = get('registrationTournament');
+  const event = get('registrationEvent');
+  const status = get('eventRegistrationMessage');
+  const send = form.querySelector('[type=submit]');
+  let selected = null;
+  let events = [];
+  let opening = 0;
+  let reviewing = 0;
+
+  function updateEvents() {
+    event.replaceChildren(new Option('Chọn nội dung', ''));
+    for (const entry of events.filter(item => item.tournament_id === tournament.value)) {
+      event.add(new Option(entry.event, entry.event_id));
+    }
+    event.disabled = !tournament.value;
+    send.disabled = !event.value;
+  }
+  tournament.onchange = updateEvents;
+  event.onchange = () => { send.disabled = !event.value; };
+  get('eventRegistrationClose').onclick = () => dialog.close();
+
+  async function open(athlete) {
+    const request = ++opening;
+    selected = athlete;
+    events = [];
+    form.reset();
+    get('eventRegistrationAthlete').textContent = athlete.name;
+    tournament.replaceChildren(new Option('Chọn giải', ''));
+    tournament.disabled = true;
+    updateEvents();
+    status.textContent = 'Đang tải các giải mở đăng ký…';
+    if (!dialog.open) dialog.showModal();
+    const {data, error} = await db.rpc('pantry_open_registrations');
+    if (opening !== request || !dialog.open) return;
+    if (error) {
+      status.textContent = 'Không tải được danh sách giải. Hãy mở lại form để thử.';
+      return;
+    }
+    events = data ?? [];
+    for (const [id, item] of new Map(events.map(item => [item.tournament_id, item]))) {
+      tournament.add(new Option([item.tournament, item.date].filter(Boolean).join(' · '), id));
+    }
+    tournament.disabled = !events.length;
+    status.textContent = events.length ? '' : 'Hiện chưa có giải mở đăng ký.';
+  }
+
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (send.disabled || !selected) return;
+    const attempt = opening;
+    send.disabled = true;
+    status.textContent = 'Đang gửi đăng ký…';
+    const {error} = await db.rpc('pantry_request_event', {
+      p_athlete: selected.id,
+      p_directory: selected.directory,
+      p_event: event.value,
+      p_contact: form.elements.contact.value.trim()
+    });
+    if (opening !== attempt || !dialog.open) return;
+    status.textContent = error ? error.message : 'Đã gửi đăng ký. Admin sẽ xem xét và duyệt.';
+    if (error) send.disabled = false;
+    else {
+      tournament.value = '';
+      updateEvents();
+      form.elements.contact.value = '';
+    }
+  };
+
+  const reviewFilter = get('registrationReviewFilter');
+  const reviewMessage = get('registrationReviewMessage');
+  const profileList = get('profileReviewList');
+  const eventList = get('eventReviewList');
+
+  function reviewRow(id, kind, title, description, imageUrl, state) {
+    const row = document.createElement('div');
+    row.className = 'person';
+    if (imageUrl) {
+      const image = document.createElement('img');
+      image.loading = 'lazy';
+      image.alt = '';
+      image.src = imageUrl;
+      row.append(image);
+    }
+    const body = document.createElement('div');
+    const name = document.createElement('b');
+    const information = document.createElement('small');
+    name.textContent = title;
+    information.textContent = description;
+    body.append(name, information);
+    row.append(body);
+    if (state === 'pending') {
+      const actions = document.createElement('div');
+      actions.className = 'tabs';
+      row.append(actions);
+      for (const approve of [true, false]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = approve ? 'Duyệt' : 'Từ chối';
+        if (!approve) button.className = 'secondary';
+        actions.append(button);
+        button.onclick = async () => {
+          for (const item of actions.children) item.disabled = true;
+          const {error} = await db.rpc('pantry_admin_review_registration', {p_kind: kind, p_id: id, p_approve: approve});
+          if (error) {
+            reviewMessage.textContent = error.message;
+            for (const item of actions.children) item.disabled = false;
+            return;
+          }
+          await loadReview();
+          reviewMessage.textContent = approve ? 'Đã duyệt.' : 'Đã từ chối.';
+          if (approve && kind === 'profile') void onProfileApproved();
+        };
+      }
+    }
+    return row;
+  }
+
+  async function loadReview() {
+    const attempt = ++reviewing;
+    const state = reviewFilter.value;
+    const {data, error} = await db.rpc('pantry_admin_registration_requests', {p_status: state});
+    if (attempt !== reviewing) return;
+    reviewMessage.textContent = error?.message ?? '';
+    if (error) return;
+    const profiles = data.profiles.map(({id, submitted_profile: profile}) => reviewRow(id, 'profile', profile.full_name,
+      [profile.nickname, profile.gender, profile.pvna_phone].filter(Boolean).join(' · '), profile.portrait_url, state));
+    const entries = data.events.map(entry => reviewRow(entry.id, 'event', entry.name,
+      [entry.tournament, entry.event, entry.start_date, entry.contact].filter(Boolean).join(' · '), null, state));
+    profileList.replaceChildren(...(profiles.length ? profiles : ['Chưa có hồ sơ.']));
+    eventList.replaceChildren(...(entries.length ? entries : ['Chưa có đơn thi đấu.']));
+  }
+  reviewFilter.onchange = () => void loadReview();
+  get('refreshRegistrationReview').onclick = () => void loadReview();
+  return {open, loadReview};
+}
