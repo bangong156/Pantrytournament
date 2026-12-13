@@ -78,7 +78,7 @@ export function bindAthleteRegistration(db, onProfileApproved) {
 
   function reviewRow(id, kind, title, description, imageUrl, state) {
     const row = document.createElement('div');
-    row.className = 'person';
+    row.className = 'athlete-workspace-card';
     if (imageUrl) {
       const image = document.createElement('img');
       image.loading = 'lazy';
@@ -131,8 +131,14 @@ export function bindAthleteRegistration(db, onProfileApproved) {
       [profile.nickname, profile.gender, profile.pvna_phone].filter(Boolean).join(' · '), profile.portrait_url, state));
     const entries = data.events.map(entry => reviewRow(entry.id, 'event', entry.name,
       [entry.tournament, entry.event, entry.start_date, entry.contact].filter(Boolean).join(' · '), null, state));
-    profileList.replaceChildren(...(profiles.length ? profiles : ['Chưa có hồ sơ.']));
-    eventList.replaceChildren(...(entries.length ? entries : ['Chưa có đơn thi đấu.']));
+    const empty = text => {
+      const message = document.createElement('p');
+      message.className = 'athlete-review-empty';
+      message.textContent = text;
+      return message;
+    };
+    profileList.replaceChildren(...(profiles.length ? profiles : [empty('Chưa có hồ sơ.')]));
+    eventList.replaceChildren(...(entries.length ? entries : [empty('Chưa có đơn thi đấu.')]));
   }
   reviewFilter.onchange = () => void loadReview();
   get('refreshRegistrationReview').onclick = () => void loadReview();
