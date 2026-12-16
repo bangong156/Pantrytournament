@@ -181,7 +181,10 @@ export async function renderManagedKnockout({client,event,host,standingsData,isC
     for(const r of [decisionResult,matchResult,teamResult])if(r.error)throw r.error;
     const decision=decisionResult.data,matches=matchResult.data||[],names=Object.fromEntries((teamResult.data||[]).map(t=>[t.id,t.name]));
     const managed=decision?.state==='generated',started=decision?.started_at||matches.some(m=>['playing','completed'].includes(m.status)||m.started_at||m.completed_at||m.team1_score!==null||m.team2_score!==null);
-    host.innerHTML=`<small>KNOCKOUT</small><h1>${esc(event.name)}</h1><div id="koConsolation"></div><div class="panel" id="koControls"></div>${matches.length?`<div class="ko-export-actions">${posterButtons(matches,'saved','XUẤT ẢNH NHÁNH')}</div>`:''}${publicBracket(matches,names,{admin:true})}<div id="koPreview"></div>`;
+    const seriesStatus=event.format==='doubles'&&!event.consolation_of
+      ? `<p><strong class="badge">${event.knockout_series?'✓ Seri A/B đã bật':'Seri A/B chưa bật'}</strong></p>`
+      : '';
+    host.innerHTML=`<small>KNOCKOUT</small><h1>${esc(event.name)}</h1>${seriesStatus}<div id="koConsolation"></div><div class="panel" id="koControls"></div>${matches.length?`<div class="ko-export-actions">${posterButtons(matches,'saved','XUẤT ẢNH NHÁNH')}</div>`:''}${publicBracket(matches,names,{admin:true})}<div id="koPreview"></div>`;
     const controls=host.querySelector('#koControls');
     mountConsolation?.(host.querySelector('#koConsolation'));
     bindPosters(host,'saved',matches,names,event.name);
