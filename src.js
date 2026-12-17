@@ -195,13 +195,18 @@ async function publicTournament(tid,tab='overview',eventId=null,detail=null){
  const members=Object.fromEntries((roster||[]).map(x=>[x.team_id,x.player_names||[]]));
  const [podium,seriesBPodium]=eventPodiums(matches||[],teams||[],members,awards||[]);
  const displayedAwards=podium.length?podium:awards||[];
- const tabs=[['overview','TỔNG QUAN'],['teams','VĐV / ĐỘI'],['groups','CHIA BẢNG'],['matches','TRẬN ĐẤU'],['standings','BXH'],['knockout','KNOCKOUT'],['info','THÔNG TIN GIẢI'],...(displayedAwards.length||seriesBPodium.length?[['awards','VINH DANH']]:[])];
+ const consolationEvent=tournamentEvents.find(event=>event.consolation_of===db.event.id);
+ const tabs=[['overview','TỔNG QUAN'],['teams','VĐV / ĐỘI'],['groups','CHIA BẢNG'],['matches','TRẬN ĐẤU'],['standings','BXH'],['knockout','KNOCKOUT'],['info','THÔNG TIN GIẢI'],...(displayedAwards.length||seriesBPodium.length||activeEvent.knockout_series||activeEvent.consolation_of||consolationEvent?[['awards','VINH DANH']]:[])];
  if(!tabs.some(x=>x[0]===tab))tab='overview';
+ const awardSections=tab==='awards'
+  ? eventAwardSections(activeEvent,displayedAwards,seriesBPodium,await loadConsolationAwards(consolationEvent))
+  : [];
+ if(epoch!==renderEpoch)return;
  const teamOrder=Object.fromEntries((teams||[]).map((x,i)=>[x.id,i]));
- const context={t,bracket:(matches||[]).filter(m=>m.stage!=='group'),groups:groups||[],teams:teams||[],matches:validMatches(matches||[],teams||[]).map(m=>({...m,match_code:scheduledMatchCode(m,groups?.find(g=>g.id===m.group_id)?.name)})),standings:standings||[],awards:displayedAwards,seriesBPodium,links,teamMap,members,teamOrder,rosterError,registeredPlayers:roster?.[0]?.registered_players};
+ const context={t,bracket:(matches||[]).filter(m=>m.stage!=='group'),groups:groups||[],teams:teams||[],matches:validMatches(matches||[],teams||[]).map(m=>({...m,match_code:scheduledMatchCode(m,groups?.find(g=>g.id===m.group_id)?.name)})),standings:standings||[],awardSections,links,teamMap,members,teamOrder,rosterError,registeredPlayers:roster?.[0]?.registered_players};
  const displayDate=t.start_date?.split('-').reverse().join('/')||'—';
  app.innerHTML=`<header class="public-header public-tournament-header"><div><button class="ghost" id="publicBack" aria-label="Quay lại danh sách giải"><span class="public-back-full">← Danh sách giải</span><span class="public-back-mobile" aria-hidden="true">←</span></button>${pantryLogoMarkup('pantry-logo-small')}<b class="public-header-title">${esc(t.name)}</b></div><button id="beReferee">⚖ Tôi là trọng tài</button></header><main class="wrap public-event public-hub"><div class="public-event-head"><div><button class="secondary" id="shareTournament">Chia sẻ giải</button><span id="shareFeedback" role="status"></span><small>${t.event_type==='minigame'?'MINIGAME':'GIẢI ĐẤU'} · ${t.format==='mlp'?'MLP':'ĐÁNH ĐÔI'}</small><h1>${esc(t.name)}</h1><p>${esc(displayDate)}${tournament.start_time?' • '+esc(tournament.start_time.slice(0,5)):''} · ${groups?.length||0} bảng</p></div>${!teamsError&&!matchesError&&eventState(context.matches)?`<div class="spectator-event-state">${eventState(context.matches)}</div>`:''}</div>${publicEventSelector()}${tournamentEvents.length>1?`<div class="event-context">→ ${esc(activeEvent.name)}${activeEvent.start_time?' · '+esc(activeEvent.start_time.slice(0,5)):''}</div>`:''}${teamsError||groupsError||matchesError?'<p class="public-hub-note">Chưa tải được tiến độ thi đấu.</p>':`<div class="spectator-summary">${esc(summaryText(teams||[],groups||[],context.matches,t.format))}<span data-live-count></span></div><div id="spectatorNext"></div>`}<div class="public-hub-tab-shell"><nav class="public-hub-tabs" aria-label="Nội dung giải đấu">${tabs.map(([key,label])=>`<button data-public-tab="${key}" class="${tab===key?'public-hub-tab-active':''}" ${tab===key?'aria-current="page"':''}>${label}</button>`).join('')}</nav></div><div class="public-hub-view">${publicHubContent(tab,context)}</div></main><div id="modal"></div>`;
- bindAwardExports(app,t.name,activeEvent.name,displayedAwards,seriesBPodium);
+ bindAwardExports(app,t.name,activeEvent.name,awardSections);
  const tabBar=app.querySelector('.public-hub-tabs'),selectedTab=tabBar.querySelector('.public-hub-tab-active');
  if(selectedTab)tabBar.scrollLeft=selectedTab.offsetLeft-tabBar.offsetLeft-(tabBar.clientWidth-selectedTab.offsetWidth)/2;
  document.querySelector('#publicBack').onclick=publicDashboard;
@@ -268,7 +273,7 @@ function publicTeamDetail(id,context){
  document.querySelector('#modal .overlay').onclick=e=>{if(e.target.classList.contains('overlay'))document.querySelector('#modal').innerHTML=''};
 }
 function publicHubContent(tab,c){
- const {t,groups,teams,matches,standings,awards,links,teamMap,members,teamOrder,rosterError}=c;
+ const {t,groups,teams,matches,standings,links,teamMap,members,teamOrder,rosterError}=c;
  const names=id=>members[id]||[];
  const rosterProblem=rosterError?'<div class="public-hub-note">Không thể tải danh sách VĐV lúc này.</div>':'';
  if(tab==='overview'){
@@ -280,7 +285,7 @@ function publicHubContent(tab,c){
  if(tab==='matches')return `<div class="public-score-entry-notice"><span>Đây là lịch thi đấu dành cho VĐV. Để nhập tỉ số, trọng tài cần vào bảng điều khiển chấm điểm.</span><button type="button" data-enter-referee>⚖ NHẬP TỈ SỐ / TRỌNG TÀI</button></div>`+[...groups,...(matches.some(m=>m.stage!=='group')?[{id:null,name:'Loại trực tiếp'}]:[])].map(group=>{const gm=matches.filter(m=>group.id?m.group_id===group.id:m.stage!=='group');if(group.id)gm.sort((a,b)=>(a.scheduled_order??Infinity)-(b.scheduled_order??Infinity)||a.match_code.localeCompare(b.match_code));return `<section class="public-hub-match-group"><div class="public-hub-section-head"><h2>Bảng ${esc(group.name)}</h2><span>${gm.filter(m=>m.status==='completed').length}/${gm.length} trận</span></div><div class="public-hub-match-list">${gm.map(m=>`<article class="public-hub-match-card"><div class="public-hub-match-code"><button class="public-match-link" data-open-match="${esc(m.id)}">${esc(m.match_code)}</button>${courtLabel(m.court_number)?`<small class="public-court">${courtLabel(m.court_number)}</small>`:''}</div><div class="public-hub-match-team">${publicTeamButton(m.team1_id,teamMap[m.team1_id])}</div><div class="public-hub-match-score ${m.status==='playing'?'public-hub-score-live':''}">${m.status==='playing'||m.status==='completed'?`${m.team1_score??0} — ${m.team2_score??0}`:'—'}</div><div class="public-hub-match-team">${publicTeamButton(m.team2_id,teamMap[m.team2_id])}</div><div data-match-state="${esc(m.id)}" data-base-status="${matchStatus(m)}" class="public-hub-match-state ${m.status==='playing'?'public-hub-state-live':''}">${matchStatus(m)}</div><div class="public-video-slot" data-public-video="${esc(m.id)}" data-video-label="${esc(m.match_code)}"></div><div class="public-match-actions"><button class="secondary" data-share-match="${esc(m.id)}">CHIA SẺ TRẬN</button><span data-share-feedback role="status" aria-live="polite"></span></div></article>`).join('')||'<p>Chưa có lịch thi đấu.</p>'}</div></section>`}).join('')||'<div class="public-hub-empty">Chưa chia bảng.</div>';
  if(tab==='knockout')return c.bracket.length?publicBracket(c.bracket,teamMap):'<p>Chưa tạo nhánh Knockout.</p>';
  if(tab==='standings')return standings.map(item=>`<section class="public-hub-standings"><div class="public-hub-section-head"><h2>Bảng ${esc(item.group.name)}</h2></div><div class="public-hub-table-wrap"><table><thead><tr><th>#</th><th>Đội</th><th>Tr</th><th>W</th><th>L</th><th>+/-</th></tr></thead><tbody>${item.rows.map((row,i)=>`<tr class="${i<2?'qualify-row':''}"><td>${i+1}</td><td>${publicTeamButton(row.id,row.name)}</td><td>${row.p}</td><td>${row.w}</td><td>${row.l}</td><td>${row.diff>0?'+':''}${row.diff}</td></tr>`).join('')}</tbody></table></div></section>`).join('')||'<div class="public-hub-empty">Chưa có bảng xếp hạng.</div>';
- if(tab==='awards')return awardShowcase(awards,activeEvent.knockout_series?'Seri A':'')+awardShowcase(c.seriesBPodium,'Seri B');
+ if(tab==='awards')return c.awardSections.map(awardShowcase).join('');
  return '';
 }
 function refereeClaimModal(t,groups){
@@ -766,24 +771,51 @@ function eventPodiums(matches,teams,members,saved){
  return [knockoutPodium(matches.filter(match=>!isSeriesB(match)),teams,members,saved),
   knockoutPodium(matches.filter(isSeriesB),teams,members)];
 }
-function bindAwardExports(root,title,event,awards,seriesB){
+const awardFields='placement,placement_slot,team_id,team_name,player_names';
+const awardMatchFields='stage,status,match_code,team1_id,team2_id,winner_id';
+
+async function loadConsolationAwards(event){
+ if(!event)return null;
+ const db=competitionClient(supabase,event);
+ const [matches,teams,saved,roster]=await Promise.all([
+  db.from('matches').select(awardMatchFields).neq('stage','group'),
+  db.from('teams').select('id,name'),
+  db.from('tournament_awards').select(awardFields).order('placement').order('placement_slot'),
+  supabase.rpc('public_event_roster',{p_event_id:event.id})
+ ]);
+ if([matches,teams,saved].some(result=>result.error))return {error:true,awards:[]};
+ const members=Object.fromEntries((roster.data||[]).map(row=>[row.team_id,row.player_names||[]]));
+ const awards=knockoutPodium(matches.data||[],teams.data||[],members,saved.data||[]);
+ return {awards:awards.length?awards:saved.data||[]};
+}
+function eventAwardSections(event,awards,seriesB,consolation){
+ const name=event.consolation_of?'Giải phụ Seri A':event.knockout_series?'Seri A':'';
+ const sections=[{name,awards}];
+ if(event.knockout_series||seriesB.length)sections.push({name:'Seri B',awards:seriesB});
+ if(consolation)sections.push({name:'Giải phụ Seri A',...consolation});
+ return sections;
+}
+function bindAwardExports(root,title,event,sections){
  root.querySelectorAll('[data-export-awards]').forEach(button=>{
-  const series=button.dataset.exportAwards;
-  button.onclick=()=>downloadAwardsPoster({title,event:series?event+' · '+series:event,awards:series==='Seri B'?seriesB:awards});
+  const {name,awards}=sections[Number(button.dataset.exportAwards)];
+  const subtitle=name&&event!==name?event+' · '+name:event;
+  button.onclick=()=>downloadAwardsPoster({title,event:subtitle,awards});
  });
 }
-function awardShowcase(awards,series=''){
- if(!awards.length)return '';
+function awardShowcase({name,awards,error},index){
+ const heading=name?'Vinh danh '+name:'Vinh danh';
+ if(!awards.length)return name?`<section class="panel"><h2>${esc(heading)}</h2><p>${error?'Chưa tải được kết quả.':'Chưa có kết quả vinh danh.'}</p></section>`:'';
  const tied=awards.some(a=>a.placement===3&&a.placement_slot===2);
- return `<section class="awards-showcase" aria-label="Vinh danh"><div class="awards-showcase-heading"><small>THE PANTRY · HONORS</small><h2>VINH DANH${series?' · '+esc(series):''}</h2></div><div class="awards-podium ${tied?'awards-podium-tied':''}">${awards.map(a=>`<article class="awards-podium-card awards-podium-${a.placement}"><div class="awards-medal" aria-hidden="true">${awardMedals[a.placement]||''}</div><small>${awardLabels[a.placement]||''}</small>${a.team_name?`<h3>${esc(a.team_name)}</h3>`:''}${a.player_names?`<p>${esc(a.player_names)}</p>`:''}</article>`).join('')}</div><button type="button" class="secondary" data-export-awards="${esc(series)}">Xuất ảnh vinh danh PNG</button></section>`;
+ return `<section class="awards-showcase" aria-label="${esc(heading)}"><div class="awards-showcase-heading"><small>THE PANTRY · HONORS</small><h2>${esc(heading)}</h2></div><div class="awards-podium ${tied?'awards-podium-tied':''}">${awards.map(a=>`<article class="awards-podium-card awards-podium-${a.placement}"><div class="awards-medal" aria-hidden="true">${awardMedals[a.placement]||''}</div><small>${awardLabels[a.placement]||''}</small>${a.team_name?`<h3>${esc(a.team_name)}</h3>`:''}${a.player_names?`<p>${esc(a.player_names)}</p>`:''}</article>`).join('')}</div><button type="button" class="secondary" data-export-awards="${index}">Xuất ảnh vinh danh PNG</button></section>`;
 }
 async function renderAwards(tid,teams,roster=null){const db=competitionClient(supabase,activeEvent);
  const epoch=renderEpoch;
  const awardsRequest=db.from('tournament_awards').select('placement,placement_slot,team_id,team_name,player_names').eq('tournament_id',tid).order('placement').order('placement_slot');
  const isAdmin=String(profile?.role||'').toLowerCase()==='admin'||organizerAccess(tid);
  const memberRequest=isAdmin&&!roster&&teams.length?db.from('team_members').select('team_id,player_id,slot_order').in('team_id',teams.map(t=>t.id)):Promise.resolve({data:[]});
- const matchesRequest=db.from('matches').select('stage,status,match_code,team1_id,team2_id,winner_id').neq('stage','group');
- const [{data:awards,error},{data:members,error:memberError},{data:matches,error:matchesError}]=await Promise.all([awardsRequest,memberRequest,matchesRequest]);
+ const matchesRequest=db.from('matches').select(awardMatchFields).neq('stage','group');
+ const consolationEvent=tournamentEvents.find(event=>event.consolation_of===db.event.id);
+ const [{data:awards,error},{data:members,error:memberError},{data:matches,error:matchesError},consolation]=await Promise.all([awardsRequest,memberRequest,matchesRequest,loadConsolationAwards(consolationEvent)]);
  if(epoch!==renderEpoch)return;
  const area=document.querySelector('#workcontent');
  if(error||memberError||matchesError){area.innerHTML=`<div class="panel">${esc((error||memberError||matchesError).message)}</div>`;return}
@@ -803,8 +835,9 @@ async function renderAwards(tid,teams,roster=null){const db=competitionClient(su
   const key=`${placement}-${slot}`,a=byKey[key],label=awardLabels[placement],manual=!!a&&!a.team_id;
   return `<article class="panel awards-editor-card" data-award-card="${key}" data-award-editing="${manual}" ${placement===3&&slot===2&&!tied?'hidden':''}><div class="awards-editor-title"><span aria-hidden="true">${awardMedals[placement]}</span><h2>${label}</h2></div>${isAdmin?`<div class="awards-team-picker"><label for="award-select-${key}">Chọn đội / cặp</label><div class="awards-picker-control"><input type="search" data-award-search="${key}" placeholder="Tìm đội / cặp…" aria-label="Tìm đội hoặc cặp"><select id="award-select-${key}" data-award-select="${key}"><option value="">Chọn đội / cặp</option>${teams.map(t=>`<option value="${t.id}" ${a?.team_id===t.id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></div><button type="button" class="awards-manual" data-award-manual="${key}">+ Nhập thủ công</button></div><div class="awards-selected-summary" data-award-summary="${key}" ${a?.team_id?'':'hidden'}><div><strong data-award-summary-team="${key}">${esc(a?.team_name||'')}</strong><p data-award-summary-players="${key}">${esc((a?.player_names||'').split('\n').filter(Boolean).join(' · '))}</p></div><button type="button" data-award-edit="${key}">Chỉnh sửa</button></div><div class="awards-edit-fields" data-award-fields="${key}" ${manual?'':'hidden'}><label>Tên đội / Cặp<input data-award-team="${key}" value="${esc(a?.team_name||'')}" placeholder="Tên hiển thị"></label><label>Tên VĐV<textarea data-award-players="${key}" rows="3" placeholder="Mỗi VĐV một dòng">${esc(a?.player_names||'')}</textarea></label></div>${a?`<button class="awards-delete" data-award-delete="${key}">Xóa kết quả</button>`:''}`:`<div class="awards-view-team">${a?.team_name?esc(a.team_name):'Chưa có kết quả'}</div>${a?.player_names?`<p class="awards-view-players">${esc(a.player_names)}</p>`:''}`}</article>`;
  };
- area.innerHTML=awardShowcase(podium,activeEvent.knockout_series?'Seri A':'')+awardShowcase(seriesBPodium,'Seri B')+`<section class="awards-editor"><div class="page-kicker">THE PANTRY · HONORS</div><div class="match-page-title"><div><h1>🏆 Vinh danh</h1><p>${podium.length?'Thứ hạng tự lấy từ Knockout. Có thể lưu tên hiển thị cho đội ở đúng vị trí.':'Chọn từ danh sách thi đấu hoặc nhập tên hiển thị thủ công.'}</p></div></div><div class="awards-editor-grid">${positions.filter(([p])=>p<3).map(([p,s])=>card(p,s)).join('')}</div><div class="awards-third-heading"><h2>🥉 Hạng Ba</h2>${isAdmin?`<label><input type="checkbox" id="tiedThird" ${tied?'checked':''}> Đồng hạng Ba</label>`:tied?'<span>Đồng hạng Ba</span>':''}</div><div class="awards-editor-grid awards-third-grid ${tied?'awards-third-tied':''}">${positions.filter(([p])=>p===3).map(([p,s])=>card(p,s)).join('')}</div>${isAdmin?'<div class="awards-save-bar"><button id="saveAwards">Lưu vinh danh</button><span id="awardsMessage" role="status"></span></div>':''}</section>`;
- bindAwardExports(area,currentTournament.name,activeEvent.name,podium,seriesBPodium);
+ const awardSections=eventAwardSections(activeEvent,podium.length?podium:awards||[],seriesBPodium,consolation);
+ area.innerHTML=awardSections.map(awardShowcase).join('')+`<section class="awards-editor"><div class="page-kicker">THE PANTRY · HONORS</div><div class="match-page-title"><div><h1>🏆 Chỉnh vinh danh${awardSections[0].name?' '+esc(awardSections[0].name):''}</h1><p>${podium.length?'Thứ hạng tự lấy từ Knockout. Có thể lưu tên hiển thị cho đội ở đúng vị trí.':'Chọn từ danh sách thi đấu hoặc nhập tên hiển thị thủ công.'}</p></div></div><div class="awards-editor-grid">${positions.filter(([p])=>p<3).map(([p,s])=>card(p,s)).join('')}</div><div class="awards-third-heading"><h2>🥉 Hạng Ba</h2>${isAdmin?`<label><input type="checkbox" id="tiedThird" ${tied?'checked':''}> Đồng hạng Ba</label>`:tied?'<span>Đồng hạng Ba</span>':''}</div><div class="awards-editor-grid awards-third-grid ${tied?'awards-third-tied':''}">${positions.filter(([p])=>p===3).map(([p,s])=>card(p,s)).join('')}</div>${isAdmin?'<div class="awards-save-bar"><button id="saveAwards">Lưu vinh danh</button><span id="awardsMessage" role="status"></span></div>':''}</section>`;
+ bindAwardExports(area,currentTournament.name,activeEvent.name,awardSections);
  if(!isAdmin)return;
  const message=area.querySelector('#awardsMessage');
  const syncCard=card=>{
