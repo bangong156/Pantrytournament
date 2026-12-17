@@ -42,11 +42,11 @@ function seededPreview(groups){
   return {nodes:buildBracket(result),labels,rules};
 }
 
-export function publicBracket(matches,teamNames,{admin=false}={}){
+export function publicBracket(matches,teamNames,{admin=false,referee=!admin}={}){
   const seriesB=matches.filter(match=>match.match_code.startsWith('B-'));
   if(seriesB.length && seriesB.length<matches.length){
     const seriesA=matches.filter(match=>!match.match_code.startsWith('B-'));
-    return '<h2>Seri A</h2>'+publicBracket(seriesA,teamNames,{admin})+'<h2>Seri B</h2>'+publicBracket(seriesB,teamNames,{admin});
+    return '<h2>Seri A</h2>'+publicBracket(seriesA,teamNames,{admin,referee})+'<h2>Seri B</h2>'+publicBracket(seriesB,teamNames,{admin,referee});
   }
 
   const rounds=knockoutStages.map(stage=>({stage,matches:matches.filter(m=>m.stage===stage)
@@ -81,7 +81,7 @@ export function publicBracket(matches,teamNames,{admin=false}={}){
     return `<article class="knockout-card" ${m.id?`data-knockout-match="${esc(m.id)}"`:''} aria-label="${esc(m.match_code)}" style="grid-row:${positions.get(m)+1} / span 2">
       <div class="knockout-card-head"><${codeTag} class="knockout-code ${codeTag==='button'?'public-match-link':''}" ${m.id?`data-open-match="${esc(m.id)}"`:''}>${esc(m.match_code)}</${codeTag}><span class="knockout-card-state" ${m.id?`data-match-state="${esc(m.id)}"`:''} data-base-status="${matchStatus(m)}">${matchStatus(m)}</span></div>
       ${[1,2].map(side=>`<div class="knockout-team"><span>${esc(sourceLabel(m,side,matches,teamNames))}</span><strong aria-label="Điểm đội ${side}">${hasScore?esc(m[`team${side}_score`]??'—'):'—'}</strong></div>`).join('')}
-      ${!admin&&m.id&&m.team1_id&&m.team2_id?`<button type="button" class="secondary" data-ko-referee="${esc(m.id)}">⚖ Trọng tài</button>`:''}<div class="knockout-card-footer"><span class="knockout-court">${courtLabel(m.court_number)||'Chưa xếp sân'}</span>${m.id?`<div class="public-video-slot" data-public-video="${esc(m.id)}" data-video-label="${esc(m.match_code)}"></div>`:''}</div>
+      ${referee&&m.id?`<button type="button" class="secondary" data-ko-referee="${esc(m.id)}" ${m.team1_id&&m.team2_id?'':'disabled title="Chờ xác định đủ hai đội"'}>⚖ Trọng tài</button>`:''}<div class="knockout-card-footer"><span class="knockout-court">${courtLabel(m.court_number)||'Chưa xếp sân'}</span>${m.id?`<div class="public-video-slot" data-public-video="${esc(m.id)}" data-video-label="${esc(m.match_code)}"></div>`:''}</div>
     </article>`;
   };
   const edges=index=>index===rounds.length-1?'':rounds[index+1].matches.flatMap(target=>sources(target)
@@ -184,10 +184,11 @@ export async function renderManagedKnockout({client,event,host,standingsData,isC
     const seriesStatus=event.format==='doubles'&&!event.consolation_of
       ? `<p><strong class="badge">${event.knockout_series?'✓ Seri A/B đã bật':'Seri A/B chưa bật'}</strong></p>`
       : '';
-    host.innerHTML=`<small>KNOCKOUT</small><h1>${esc(event.name)}</h1>${seriesStatus}<div id="koConsolation"></div><div class="panel" id="koControls"></div>${matches.length?`<div class="ko-export-actions">${posterButtons(matches,'saved','XUẤT ẢNH NHÁNH')}</div>`:''}${publicBracket(matches,names,{admin:true})}<div id="koPreview"></div>`;
+    host.innerHTML=`<small>KNOCKOUT</small><h1>${esc(event.name)}</h1>${seriesStatus}<div id="koConsolation"></div><div class="panel" id="koControls"></div>${matches.length?`<div class="ko-export-actions">${posterButtons(matches,'saved','XUẤT ẢNH NHÁNH')}</div>`:''}${publicBracket(matches,names,{admin:true,referee:managed&&event.format==='doubles'})}<div id="koPreview"></div>`;
     const controls=host.querySelector('#koControls');
     mountConsolation?.(host.querySelector('#koConsolation'));
     bindPosters(host,'saved',matches,names,event.name);
+    bindPublicKnockoutReferee(client,event.id,()=>isCurrent()&&refresh(),host);
     // Preserve existing court control; scoring is only exposed for managed doubles.
     for(const m of matches){const card=host.querySelector(`[data-knockout-match="${m.id}"]`);if(!card)continue;mountCourt(card,m,db);
       if(canReplaceTeam&&!event.consolation_of&&managed&&m.status==='scheduled'&&!m.started_at&&!m.completed_at&&m.team1_score==null&&m.team2_score==null){
@@ -229,32 +230,6 @@ export async function renderManagedKnockout({client,event,host,standingsData,isC
       if(managed&&event.format==='doubles'&&m.team1_id&&m.team2_id){
         const form=document.createElement('form');form.className='knockout-score';form.noValidate=true;
         form.innerHTML=`<label>Điểm đội 1<input name="s1" type="number" min="0" step="1" required value="${m.team1_score??''}"></label><span class="knockout-score-separator" aria-hidden="true">:</span><label>Điểm đội 2<input name="s2" type="number" min="0" step="1" required value="${m.team2_score??''}"></label><button>LƯU TỈ SỐ</button><p role="alert"></p>`;
-        const refereeButton=document.createElement('button');
-        refereeButton.type='button';refereeButton.className='secondary';
-        refereeButton.textContent='⚖ Trọng tài';
-        card.append(refereeButton);
-        refereeButton.onclick=()=>{
-          const overlay=document.createElement('div');overlay.className='overlay';
-          const scores=[m.team1_score??0,m.team2_score??0];
-          overlay.innerHTML=`<section class="modal" role="dialog" aria-modal="true" aria-label="Trọng tài ${esc(m.match_code)}"><div class="modalhead"><h2>⚖ ${esc(m.match_code)}</h2><button type="button" class="x" aria-label="Đóng">×</button></div><div class="scorekeeper-teams">${[0,1].map(i=>`<section class="scorekeeper-team"><div class="scorekeeper-team-name">${esc(names[i===0?m.team1_id:m.team2_id])}</div><output class="scorekeeper-score" data-ko-score="${i}">${scores[i]}</output><div class="scorekeeper-actions"><button type="button" class="scorekeeper-plus" data-ko-team="${i}" data-ko-delta="1">＋</button><button type="button" class="scorekeeper-minus" data-ko-team="${i}" data-ko-delta="-1">−</button></div></section>`).join('')}</div><button type="button" class="wide" data-ko-finish>Kết thúc · Lưu tỉ số</button><p role="alert"></p></section>`;
-          document.body.append(overlay);
-          overlay.querySelector('.x').onclick=()=>overlay.remove();
-          overlay.querySelectorAll('[data-ko-team]').forEach(button=>button.onclick=()=>{
-            const i=Number(button.dataset.koTeam);
-            scores[i]=Math.max(0,scores[i]+Number(button.dataset.koDelta));
-            overlay.querySelector(`[data-ko-score="${i}"]`).textContent=scores[i];
-          });
-          overlay.querySelector('[data-ko-finish]').onclick=async()=>{
-            const errorBox=overlay.querySelector('[role=alert]');
-            if(scores[0]===scores[1]){errorBox.textContent='Trận knockout không được hòa.';return}
-            const buttons=overlay.querySelectorAll('button');buttons.forEach(button=>button.disabled=true);
-            try{
-              await rpc('pantry_knockout_score',{p_match:m.id,p_expected_revision:decision.revision,p_expected_score_version:m.score_version,p_score1:scores[0],p_score2:scores[1]});
-              overlay.remove();
-              if(isCurrent())await refresh();
-            }catch(error){errorBox.textContent=error.message;buttons.forEach(button=>button.disabled=false)}
-          };
-        };
         card.append(form);form.onsubmit=async e=>{
           e.preventDefault();const b=form.querySelector('button'),errorBox=form.querySelector('[role=alert]');
           if(b.disabled)return;
@@ -407,21 +382,19 @@ export async function renderManagedKnockout({client,event,host,standingsData,isC
   }catch(error){if(isCurrent())host.innerHTML=`<p role="alert">${esc(error.message)}</p>`}
 }
 
-export function bindPublicKnockoutReferee(client,eventId,onSaved){
- document.querySelectorAll('[data-ko-referee]').forEach(button=>button.onclick=async()=>{
-  const code=prompt('Nhập mã trọng tài knockout');
+export function bindPublicKnockoutReferee(client,eventId,onSaved,root=document){
+ root.querySelectorAll('[data-ko-referee]').forEach(button=>button.onclick=async()=>{
+  const code=prompt('Nhập mã trọng tài knockout')?.trim();
   if(!code)return;
   button.disabled=true;
   try{
    const {data:state,error:stateError}=await client.rpc('pantry_knockout_referee_state',{p_code:code,p_event:eventId,p_match:button.dataset.koReferee});
    if(stateError)throw stateError;
-   const [{data:match,error:me},{data:decision,error:de},{data:teams,error:te}]=await Promise.all([
-    Promise.resolve({data:state.match}),
-    Promise.resolve({data:{revision:state.revision}}),
-    client.from('teams').select('id,name').eq('event_id',eventId)
-   ]);
-   if(me||de||te)throw me||de||te;
+   const {match,revision}=state;
    if(!match.team1_id||!match.team2_id)throw Error('Chưa đủ hai đội');
+   const {data:teams,error:teamError}=await client.from('teams').select('id,name')
+    .eq('event_id',eventId).in('id',[match.team1_id,match.team2_id]);
+   if(teamError)throw teamError;
    const names=Object.fromEntries(teams.map(t=>[t.id,t.name])),scores=[match.team1_score??0,match.team2_score??0];
    const overlay=document.createElement('div');overlay.className='overlay';
    overlay.innerHTML=`<section class="modal" role="dialog" aria-modal="true" aria-label="Trọng tài knockout"><div class="modalhead"><h2>⚖ ${esc(match.match_code)}</h2><button type="button" class="x">×</button></div><div class="scorekeeper-teams">${[0,1].map(i=>`<section class="scorekeeper-team"><b>${esc(names[i===0?match.team1_id:match.team2_id])}</b><div class="scorekeeper-score" data-public-ko-score="${i}">${scores[i]}</div><div class="scorekeeper-actions"><button type="button" class="scorekeeper-plus" data-team="${i}" data-delta="1">＋</button><button type="button" class="scorekeeper-minus" data-team="${i}" data-delta="-1">−</button></div></section>`).join('')}</div><button type="button" data-finish>Kết thúc · Lưu tỉ số</button><p role="alert"></p></section>`;
@@ -431,9 +404,12 @@ export function bindPublicKnockoutReferee(client,eventId,onSaved){
     overlay.querySelector(`[data-public-ko-score="${i}"]`).textContent=scores[i];
    });
    overlay.querySelector('[data-finish]').onclick=async()=>{
+    const feedback=overlay.querySelector('[role=alert]');
+    if(scores[0]===scores[1]){feedback.textContent='Trận knockout không được hòa.';return}
+    feedback.textContent='';
     const buttons=overlay.querySelectorAll('button');buttons.forEach(b=>b.disabled=true);
     try{
-     const {error}=await client.rpc('pantry_knockout_referee_score',{p_code:code,p_event:eventId,p_match:match.id,p_expected_revision:decision.revision,p_expected_score_version:match.score_version,p_score1:scores[0],p_score2:scores[1]});
+     const {error}=await client.rpc('pantry_knockout_referee_score',{p_code:code,p_event:eventId,p_match:match.id,p_expected_revision:revision,p_expected_score_version:match.score_version,p_score1:scores[0],p_score2:scores[1]});
      if(error)throw error;overlay.remove();await onSaved();
     }catch(error){overlay.querySelector('[role=alert]').textContent=error.message;buttons.forEach(b=>b.disabled=false)}
    };
