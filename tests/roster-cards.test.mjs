@@ -1,10 +1,11 @@
+import { pairRatingType } from '../pair-rating.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
 const source=fs.readFileSync(new URL('../src.js',import.meta.url),'utf8');
-const view=vm.createContext({esc:String,teamPosterUrl:()=>null});
+const view=vm.createContext({pairRatingType,esc:String,teamPosterUrl:()=>null});
 vm.runInContext(source.slice(source.indexOf('function rosterMembers('),source.indexOf('function refereeClaimModal(')),view);
 const names=['Minh An','Hoàng Hà'];
 const team={id:'a',name:names.join(' - ')};
@@ -33,23 +34,40 @@ test('admin cards keep controls and MLP names without linking to the spectator v
  assert.doesNotMatch(html,/data-public-team/);
 });
 
-test('uses the event rating type and adds displayed Pantry points to three decimals',()=>{
- const portraits=names.map((player_name,i)=>({player_name,mixed:'3.200',doubles:i?3.201:3.4}));
- const data={t:{format:'doubles',name:'Mixed Cup'},eventName:'Hỗn Hợp 6.5',teams:[team],members:{a:names},portraits:new Map([['a',portraits]])};
- const mixed=view.publicHubContent('teams',data);
- assert.match(mixed,/Tổng Mixed <b>6\.400<\/b>/);
- assert.equal((mixed.match(/roster-rating">3\.200/g)||[]).length,2);
- assert.match(view.publicHubContent('teams',{...data,eventName:'Đôi nam'}),/Tổng Doubles <b>6\.601<\/b>/);
- assert.equal(view.rosterRatingType('Đôi Nam – Nữ 4.6'),'mixed');
- assert.equal(view.rosterRatingType('Nội dung chính','Mixed Cup'),'mixed');
+function pair(genders){
+ return names.map((player_name,i)=>({player_name,directory_gender:genders[i],mixed:i?'3.125':'3.200',doubles:i?3.2:3.4}));
+}
+for(const [first,second,expected] of [
+ ['male','female','Mixed'],['female','male','Mixed'],['male','male','Doubles'],['female','female','Doubles']
+]){
+ test(`${first} + ${second} uses ${expected} on both cards regardless of event name`,()=>{
+  const portraits=pair([first,second]);
+  const eventName=expected==='Mixed'?'Đôi nam':'Hỗn Hợp 6.5';
+  const data={t:{format:'doubles',name:eventName},eventName,teams:[team],members:{a:names},portraits:new Map([['a',portraits]])};
+  const guest=view.publicHubContent('teams',data);
+  const admin=view.rosterCard({team,index:0,format:'doubles',names,portraits,controls:'Admin',eventName});
+  for(const html of [guest,admin]){
+   const scores=expected==='Mixed'?['3.200','3.125','6.325']:['3.400','3.200','6.600'];
+   assert.ok(html.includes(`Tổng ${expected} <b>${scores[2]}</b>`));
+   for(const value of scores.slice(0,2))assert.ok(html.includes(`roster-rating">${value}</span>`));
+  }
+ });
+}
+
+test('missing or mismatched profiles do not guess a column from the tournament',()=>{
+ const first=pair(['male','female'])[0];
+ for(const second of [undefined,{player_name:names[1],directory_gender:null,doubles:3.5},{player_name:'Other',directory_gender:'female',mixed:3}]){
+  const html=view.rosterCard({team,index:0,names,portraits:[first,second],eventName:'Mixed Cup'});
+  assert.match(html,/Tổng điểm <b>—/);
+  assert.equal((html.match(/roster-rating">—/g)||[]).length,2);
+ }
 });
 
-test('unknown, unlinked or mismatched ratings never produce a partial total',()=>{
- const first={player_name:names[0],doubles:3.5};
- for(const second of [undefined,{player_name:names[1],doubles:null},{player_name:'Other',doubles:3}]){
-  const html=view.rosterCard({team,index:0,names,portraits:[first,second],controls:'Admin'});
-  assert.match(html,/roster-rating">3\.500/);
-  assert.match(html,/roster-rating">—/);
-  assert.match(html,/Tổng Doubles <b>—/);
- }
+test('missing individual score never falls back to the other column or adds a partial total',()=>{
+ const portraits=pair(['female','male']);
+ portraits[1].mixed=null;
+ const html=view.rosterCard({team,index:0,names,portraits,controls:'Admin'});
+ assert.match(html,/roster-rating">3\.200/);
+ assert.match(html,/roster-rating">—/);
+ assert.match(html,/Tổng Mixed <b>—/);
 });

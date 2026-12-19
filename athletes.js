@@ -108,7 +108,7 @@ async function showAthleteProfile(id){
  const register=document.createElement('button');
  register.type='button';
  register.textContent='Đăng ký giải';
- register.onclick=()=>void registration.open({id:p.id,name,directory:Boolean(linked)});
+ register.onclick=()=>void registration.open({id:p.id,name,directory:Boolean(linked),gender:({'Nam':'male','Nữ':'female'})[gender]});
  $('profileActions').append(register);
  location.hash='profile/'+encodeURIComponent(id);
  $('profileSection').scrollIntoView({behavior:'smooth',block:'start'});

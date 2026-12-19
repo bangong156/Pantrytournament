@@ -1,3 +1,5 @@
+import { pairRatingType } from './pair-rating.js';
+
 const get = id => document.getElementById(id);
 export const partnerSearchKey = value => String(value ?? '').toLocaleLowerCase('vi').normalize('NFD')
   .replace(/\p{M}/gu, '').replaceAll('đ', 'd').trim();
@@ -69,7 +71,11 @@ export function bindAthleteRegistration(db, onProfileApproved) {
           clear.onclick = () => { if (!sending) { resetPartner(); partnerSearch.focus(); } };
           partnerSelected.replaceChildren(...partnerInfo(row), clear);
           partnerSelected.hidden = false;
-          partnerHint.textContent = 'Đã chọn partner.';
+          const first = partners.find(person => person.ph_id === selected.id);
+          const type = pairRatingType(first ? first.directory_gender : selected.gender, partner.directory_gender);
+          partnerHint.textContent = type
+            ? 'Cặp này tính theo điểm ' + (type === 'mixed' ? 'Mixed' : 'Doubles') + ' của từng VĐV.'
+            : 'Chưa đủ thông tin giới tính để tính điểm cặp.';
           renderPartners();
         };
         partnerResults.append(button);
