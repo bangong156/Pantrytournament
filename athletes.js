@@ -126,9 +126,9 @@ async function upload(file){
 }
 function bindRating(){
  const form=$('registerForm'),name=k=>form.elements.namedItem(k);
- const select=name('other_system'),rating=name('other_rating'),noPvna=name('no_pvna'),phone=name('pvna_phone'),pvna=name('pvna_rating');
+ const select=name('other_system'),rating=name('other_rating'),noPvna=name('no_pvna'),pvna=name('pvna_rating');
  const updateSystem=()=>{const absent=select.value==='Không có';rating.disabled=absent;rating.required=!absent;if(absent)rating.value='';rating.placeholder=absent?'Không áp dụng':'Nhập điểm *'};
- const updatePvna=()=>{const absent=noPvna.checked;phone.disabled=absent;phone.required=!absent;pvna.disabled=absent;if(absent){phone.value='';pvna.value=''}};
+ const updatePvna=()=>{pvna.disabled=noPvna.checked;if(noPvna.checked)pvna.value=''};
  select.addEventListener('change',updateSystem);noPvna.addEventListener('change',updatePvna);updateSystem();updatePvna();
 }
 bindRating();
@@ -169,7 +169,8 @@ $('registerForm').onsubmit=async ev=>{
  try{
   const keys=['full_name','nickname','gender','pvna_phone','pvna_rating','other_system','other_rating','self_rating'];
   const profile=Object.fromEntries(keys.map(key=>[key,form.elements.namedItem(key).value.trim()]));
-  if(form.elements.no_pvna.checked)profile.pvna_phone='Chưa có PVNA';
+  profile.pvna_phone=profile.pvna_phone.replace(/[\s().-]/g,'');
+  if(!/^[+]?[0-9]{8,15}$/.test(profile.pvna_phone))throw Error('Vui lòng nhập số điện thoại hợp lệ.');
   profile.portrait_url=await upload(form.elements.portrait.files[0]);
   const {error}=await db.rpc('pantry_register_athlete',{p_profile:profile,p_entries:[]});
   if(error)throw error;
