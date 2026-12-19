@@ -244,7 +244,8 @@ export function bindAthleteRegistration(db, onProfileApproved) {
     reviewMessage.textContent = error?.message ?? '';
     if (error) return;
     const profiles = data.profiles.map(({id, submitted_profile: profile}) => reviewRow(id, 'profile', profile.full_name,
-      [profile.nickname, profile.gender, profile.pvna_phone].filter(Boolean).join(' · '), profile.portrait_url, state));
+      [profile.nickname, profile.gender, profile.pvna_phone,
+        profile.self_rating != null && profile.self_rating !== '' ? 'Điểm tự chấm ' + profile.self_rating : null].filter(Boolean).join(' · '), profile.portrait_url, state));
     const entries = data.events.map(entry => reviewRow(entry.id, 'event', [entry.name, entry.partner_name].filter(Boolean).join(' – '),
       [entry.tournament, entry.event, entry.start_date, entry.contact,
         entry.roster_team_id ? 'Đã chuyển vào danh sách đội' : state === 'pending' && entry.format === 'doubles' && entry.partner_name ? 'Duyệt sẽ tự thêm cặp vào nội dung' : null].filter(Boolean).join(' · '), null, state, entry));

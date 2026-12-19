@@ -1,4 +1,4 @@
-#listSection, #profileSection, #adminAthleteSection {
+#registerSection, #listSection, #profileSection, #adminAthleteSection {
   background: #fffdf6;
   border-color: #d9dece;
   padding: clamp(14px, 3vw, 26px);
@@ -34,3 +34,24 @@ button.athlete-workspace-card:hover { background: #e7ebdf; }
 #profileSection .profile-hero p { margin: 0; }
 #profileSection .profile-events li { display: flex; flex-direction: column; gap: 3px; }
 #profileSection .profile-events small { color: #59684c; }
+
+#registerForm .fields {gap:16px 20px}
+#registerForm .fields > * {min-width:0}
+#registerForm fieldset {border:0;padding:0;margin:0}
+#registerForm legend,#registerForm label {margin:0 0 6px;padding:0;font-size:14px;font-weight:650}
+#registerForm input {min-height:46px;accent-color:#344b27}
+#registerForm input:focus-visible {outline:2px solid #607a47;outline-offset:2px}
+#registerForm .gender-options {padding:0;gap:10px}
+#registerForm .gender-options label {
+  flex:1;justify-content:center;min-height:46px;margin:0;border-radius:10px;
+  background:#fff;border:1px solid #ccd2c4;cursor:pointer;
+}
+#registerForm .gender-options label:has(:checked) {background:#e7efdc;border-color:#536c38}
+#registerForm .gender-options input {width:18px;height:18px;min-height:0;margin:0}
+#registerForm input[type=file] {padding:6px;min-width:0;font-size:14px}
+#registerForm input::file-selector-button {background:#e8eddf;color:#2c3d22;font-weight:650;border:none;border-radius:6px;padding:8px 10px;margin-right:8px}
+#portraitHelp {display:block;margin-top:5px;font-size:13px}
+#registerForm .message:empty {display:none}
+#submitRegistration {margin-top:18px;min-height:46px}
+#submitRegistration:disabled {opacity:.6;cursor:wait}
+@media(max-width:650px){#submitRegistration{width:100%}}
