@@ -1,4 +1,14 @@
 const get = id => document.getElementById(id);
+export const partnerSearchKey = value => String(value ?? '').toLocaleLowerCase('vi').normalize('NFD')
+  .replace(/\p{M}/gu, '').replaceAll('đ', 'd').trim();
+const partnerName = row => row.custom_display_name ?? row.display_name;
+export function findRegistrationPartners(rows, currentId, query) {
+  const key = partnerSearchKey(query);
+  if (!key) return [];
+  return rows.filter(row => row.ph_id !== currentId && partnerSearchKey(partnerName(row)).includes(key))
+    .sort((a, b) => partnerName(a).localeCompare(partnerName(b), 'vi') || a.ph_id.localeCompare(b.ph_id))
+    .slice(0, 15);
+}
 
 export function bindAthleteRegistration(db, onProfileApproved) {
   const dialog = get('eventRegistrationDialog');
@@ -11,6 +21,102 @@ export function bindAthleteRegistration(db, onProfileApproved) {
   let events = [];
   let opening = 0;
   let reviewing = 0;
+  const partnerSearch = get('registrationPartnerSearch');
+  const partnerResults = get('registrationPartnerResults');
+  const partnerSelected = get('registrationPartnerSelected');
+  const partnerHint = get('registrationPartnerHint');
+  let partners = [], partner = null, partnerLoading = false, sending = false;
+
+  function updateSend() {
+    send.disabled = sending || !event.value || Boolean(partnerSearch.value.trim() && !partner);
+  }
+  function partnerInfo(row) {
+    const nodes = [];
+    const url = row.custom_avatar_url ?? row.avatar_url;
+    if (url?.startsWith('https://')) {
+      const image = document.createElement('img');
+      image.alt = '';
+      image.referrerPolicy = 'no-referrer';
+      image.src = url;
+      image.onerror = () => image.remove();
+      nodes.push(image);
+    }
+    const name = document.createElement('span');
+    const gender = ({male:'Nam', female:'Nữ'})[row.directory_gender];
+    name.textContent = [partnerName(row), gender].filter(Boolean).join(' · ');
+    nodes.push(name);
+    return nodes;
+  }
+  function renderPartners() {
+    partnerResults.replaceChildren();
+    partnerResults.hidden = true;
+    if (!partnerLoading && !partner && partnerSearch.value.trim()) {
+      const matches = findRegistrationPartners(partners, selected?.id, partnerSearch.value);
+      partnerHint.textContent = matches.length ? 'Chạm vào tên để chọn partner.' : 'Không tìm thấy VĐV phù hợp.';
+      for (const row of matches) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.append(...partnerInfo(row));
+        button.onclick = () => {
+          if (sending) return;
+          partner = row;
+          partnerSearch.value = '';
+          partnerSearch.hidden = true;
+          const clear = document.createElement('button');
+          clear.type = 'button';
+          clear.className = 'secondary';
+          clear.textContent = 'Đổi';
+          clear.onclick = () => { if (!sending) { resetPartner(); partnerSearch.focus(); } };
+          partnerSelected.replaceChildren(...partnerInfo(row), clear);
+          partnerSelected.hidden = false;
+          partnerHint.textContent = 'Đã chọn partner.';
+          renderPartners();
+        };
+        partnerResults.append(button);
+      }
+      partnerResults.hidden = !matches.length;
+    } else if (!partnerLoading && !partner) {
+      partnerHint.textContent = 'Chọn partner từ Bảng điểm Pantry (không bắt buộc).';
+    }
+    updateSend();
+  }
+  function resetPartner() {
+    partner = null;
+    partnerSearch.value = '';
+    partnerSearch.hidden = false;
+    partnerSelected.hidden = true;
+    partnerSelected.replaceChildren();
+    renderPartners();
+  }
+  partnerSearch.oninput = renderPartners;
+  partnerSearch.onkeydown = e => { if (e.key === 'Enter') e.preventDefault(); };
+
+  async function loadPartners(request) {
+    partnerLoading = true;
+    partnerSearch.disabled = true;
+    partnerHint.textContent = 'Đang tải danh sách partner…';
+    try {
+      const rows = [];
+      const size = 500;
+      for (let offset = 0; ; offset += size) {
+        const {data,error} = await db.from('pantry_ph_athletes')
+          .select('ph_id,display_name,custom_display_name,avatar_url,custom_avatar_url,directory_gender')
+          .is('removed_at',null).order('ph_id').range(offset, offset + size - 1);
+        if (request !== opening || !dialog.open) return;
+        if (error) throw error;
+        rows.push(...(data ?? []));
+        if (!data || data.length < size) break;
+      }
+      partners = rows;
+      partnerLoading = false;
+      partnerSearch.disabled = false;
+      renderPartners();
+    } catch {
+      if (request !== opening || !dialog.open) return;
+      partnerLoading = false;
+      partnerHint.textContent = 'Không tải được danh sách partner. Mở lại form để thử.';
+    }
+  }
 
   function updateEvents() {
     event.replaceChildren(new Option('Chọn nội dung', ''));
@@ -18,10 +124,10 @@ export function bindAthleteRegistration(db, onProfileApproved) {
       event.add(new Option(entry.event, entry.event_id));
     }
     event.disabled = !tournament.value;
-    send.disabled = !event.value;
+    updateSend();
   }
   tournament.onchange = updateEvents;
-  event.onchange = () => { send.disabled = !event.value; };
+  event.onchange = updateSend;
   get('eventRegistrationClose').onclick = () => dialog.close();
 
   async function open(athlete) {
@@ -29,12 +135,17 @@ export function bindAthleteRegistration(db, onProfileApproved) {
     selected = athlete;
     events = [];
     form.reset();
+    sending = false;
+    partners = [];
+    partnerLoading = false;
+    resetPartner();
     get('eventRegistrationAthlete').textContent = athlete.name;
     tournament.replaceChildren(new Option('Chọn giải', ''));
     tournament.disabled = true;
     updateEvents();
     status.textContent = 'Đang tải các giải mở đăng ký…';
     if (!dialog.open) dialog.showModal();
+    void loadPartners(request);
     const {data, error} = await db.rpc('pantry_open_registrations');
     if (opening !== request || !dialog.open) return;
     if (error) {
@@ -53,22 +164,26 @@ export function bindAthleteRegistration(db, onProfileApproved) {
     e.preventDefault();
     if (send.disabled || !selected) return;
     const attempt = opening;
-    send.disabled = true;
+    sending = true;
+    updateSend();
     status.textContent = 'Đang gửi đăng ký…';
-    const {error} = await db.rpc('pantry_request_event', {
+    const {error} = await db.rpc('pantry_request_event_with_partner', {
       p_athlete: selected.id,
       p_directory: selected.directory,
       p_event: event.value,
-      p_contact: form.elements.contact.value.trim()
+      p_contact: form.elements.contact.value.trim(),
+      p_partner: partner?.ph_id ?? null
     });
     if (opening !== attempt || !dialog.open) return;
     status.textContent = error ? error.message : 'Đã gửi đăng ký. Admin sẽ xem xét và duyệt.';
-    if (error) send.disabled = false;
-    else {
+    sending = false;
+    if (!error) {
       tournament.value = '';
       updateEvents();
       form.elements.contact.value = '';
+      resetPartner();
     }
+    updateSend();
   };
 
   const reviewFilter = get('registrationReviewFilter');
@@ -129,7 +244,7 @@ export function bindAthleteRegistration(db, onProfileApproved) {
     if (error) return;
     const profiles = data.profiles.map(({id, submitted_profile: profile}) => reviewRow(id, 'profile', profile.full_name,
       [profile.nickname, profile.gender, profile.pvna_phone].filter(Boolean).join(' · '), profile.portrait_url, state));
-    const entries = data.events.map(entry => reviewRow(entry.id, 'event', entry.name,
+    const entries = data.events.map(entry => reviewRow(entry.id, 'event', [entry.name, entry.partner_name].filter(Boolean).join(' – '),
       [entry.tournament, entry.event, entry.start_date, entry.contact].filter(Boolean).join(' · '), null, state));
     const empty = text => {
       const message = document.createElement('p');
