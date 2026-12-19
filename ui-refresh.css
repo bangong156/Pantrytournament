@@ -475,32 +475,129 @@ img,video,canvas,svg{max-width:100%}
  }
 }
 
-.roster-members {
+/* Shared roster for tournament guests and organizers. */
+.roster-grid {
+ display:grid;
+ grid-template-columns:repeat(auto-fill,minmax(min(100%,292px),1fr));
+ gap:18px;
+}
+.roster-grid:has(.roster-poster) {align-items:start}
+.roster-card {
  display:flex;
- flex-wrap:wrap;
- gap:10px 20px;
- margin-top:10px;
+ flex-direction:column;
+ position:relative;
+ min-width:0;
+ overflow:hidden;
+ border:1px solid #d8decd;
+ border-radius:18px;
+ background:linear-gradient(160deg,#f8faee,#fffef9 70%);
+ box-shadow:0 5px 14px rgba(35,52,21,.06);
+ color:#23321d;
+}
+.roster-band {
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ min-height:50px;
+ padding:0 14px 0 18px;
+ background:linear-gradient(115deg,#27371e 52%,#405331 52% 68%,#53683f 68% 70%,#344727 70%);
+ color:#fffef2;
+}
+.roster-sequence {
+ display:flex;
+ gap:9px;
+ align-items:center;
+ font-weight:800;
+ font-size:12px;
+ letter-spacing:.12em;
+ text-transform:uppercase;
+}
+.roster-sequence b {
+ color:#e0f6a5;
+ font-size:26px;
+ font-weight:900;
+ font-variant-numeric:tabular-nums;
+ letter-spacing:-.04em;
+ line-height:1.15;
+}
+.roster-card .roster-open {
+ position:static;
+ display:grid;
+ place-items:center;
+ width:30px;
+ height:30px;
+ min-height:0;
+ padding:0;
+ color:white;
+ border:1px solid #ffffff60;
+ border-radius:50%;
+ background:#ffffff0c;
+ box-shadow:none;
+ transform:none;
+}
+.roster-open::after {content:"";position:absolute;inset:0;z-index:1;cursor:pointer}
+.roster-card:has(.roster-open:focus-visible) {outline:3px solid #627842;outline-offset:2px}
+.roster-card .roster-open:is(:hover,:focus-visible) {background:#e0f6a5;color:#26361c;transform:none}
+.roster-title,.roster-empty {
+ margin:14px 16px 0;
+ text-align:center;
+ overflow-wrap:anywhere;
+ font-size:16px;
+ font-weight:800;
+}
+.roster-empty {margin-block:20px;font-size:14px;color:#656e5c}
+.roster-card .roster-poster {
+ display:block;
+ width:calc(100% - 28px);
+ margin:14px auto 0;
+ aspect-ratio:4/5;
+ object-fit:contain;
+ background:#162317;
+ border-radius:10px;
+}
+.roster-members {
+ position:relative;
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:20px 24px;
+ padding:20px 14px;
 }
 .roster-member {
  display:flex;
+ flex-direction:column;
  align-items:center;
- gap:9px;
+ gap:11px;
  min-width:0;
- font-size:14px;
- font-weight:600;
+ text-align:center;
+ font-size:15px;
+ font-weight:750;
+ line-height:1.35;
+ text-wrap:balance;
  overflow-wrap:anywhere;
+}
+.roster-member:only-child {grid-column:1/-1}
+.roster-members:has(>:nth-child(2):last-child)::after {
+ content:"+";
+ position:absolute;
+ left:50%;
+ top:56px;
+ transform:translate(-50%,-50%);
+ color:#89996c;
+ font-size:21px;
+ font-weight:600;
 }
 .roster-portrait {
  position:relative;
  display:grid;
  place-items:center;
- flex:0 0 44px;
- height:44px;
+ width:72px;
+ height:72px;
  border-radius:50%;
  overflow:hidden;
- background:#e6ecdd;
- color:#344326;
- font-size:14px;
+ background:#e6ecd7;
+ box-shadow:0 0 0 3px white,0 0 0 4px #d6dec7,0 4px 10px #28391c1a;
+ color:#3f542c;
+ font-size:20px;
 }
 .roster-portrait img {
  position:absolute;
@@ -508,4 +605,32 @@ img,video,canvas,svg{max-width:100%}
  width:100%;
  height:100%;
  object-fit:cover;
+}
+.roster-controls {margin-top:auto;padding:0 12px 12px;border-top:1px solid #e2e6d9}
+.roster-controls .ops-fee-toggle {
+ display:flex;
+ align-items:center;
+ gap:8px;
+ margin:0;
+ min-height:44px;
+ cursor:pointer;
+ font-size:13px;
+ font-weight:650;
+}
+.roster-controls .ops-fee-toggle input {width:18px;height:18px;margin:0;accent-color:#445f31}
+.roster-tools {display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(44px,.72fr);gap:5px}
+.roster-tools:first-child {margin-top:12px}
+.roster-tools button:is(.secondary,.danger) {
+ min-width:0;
+ min-height:44px;
+ padding:6px 2px;
+ font-size:12px;
+ line-height:1.2;
+ white-space:normal;
+ border-radius:9px;
+}
+.roster-tools button.danger {background:#fff4ee!important;color:#942e21;border:1px solid #efcec3}
+@media(max-width:370px){
+ .roster-tools {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .roster-members {padding-inline:8px;column-gap:16px}
 }
