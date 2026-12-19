@@ -47,7 +47,7 @@ function avatar(athlete) {
   return frame;
 }
 
-export function createPhAthleteDirectory(db, section, openRegistration) {
+export function createPhAthleteDirectory(db, section, openRegistration, onMerged = () => {}) {
   const search = section.querySelector('#phSearch');
   const gender = section.querySelector('#phGender');
   const sort = section.querySelector('#phSort');
@@ -152,7 +152,124 @@ export function createPhAthleteDirectory(db, section, openRegistration) {
     if (admin === true && isOpen()) {
       renderRatings(rating, athlete, true);
       mountProfileActions(athlete, heading);
+      mountMerge(athlete, heading, rating);
     }
+  }
+
+  function mountMerge(athlete, heading, rating) {
+    const merge = element('button', 'secondary ph-merge-toggle', 'Gộp');
+    merge.type = 'button';
+    merge.setAttribute('aria-expanded', 'false');
+    heading.append(merge);
+    const panel = element('section', 'ph-merge-panel');
+    panel.hidden = true;
+    panel.append(element('h3', '', 'Gộp hồ sơ VĐV'));
+    panel.append(element('p', 'ph-merge-note', 'Giữ hồ sơ hiện tại. Tìm hồ sơ trùng để lấy điểm trung bình và chỉ còn một VĐV trên bảng điểm.'));
+    const label = element('label', '', 'Tìm tên hồ sơ cần gộp');
+    const input = element('input');
+    input.type = 'search';
+    input.placeholder = 'Nhập tên hoặc biệt danh trên bảng điểm';
+    label.append(input);
+    const results = element('div', 'ph-merge-results');
+    const preview = element('div', 'ph-merge-preview');
+    const feedback = element('p', 'ph-feedback');
+    feedback.setAttribute('role', 'status');
+    let target = null, busy = false;
+
+    const value = (row, key) => {
+      const rating = pantryRating(row, key);
+      return rating == null ? null : Number(Number(rating).toFixed(3));
+    };
+    const average = (a, b) => a == null ? b : b == null ? a : Math.round((Math.round(a*1000) + Math.round(b*1000))/2)/1000;
+    function renderResults() {
+      if (busy) return;
+      target = null;
+      preview.replaceChildren();
+      results.replaceChildren();
+      feedback.textContent = '';
+      const query = searchKey(input.value);
+      if (!query) { results.append(element('p','ph-merge-note','Nhập tên để tìm hồ sơ.')); return; }
+      const matches = athletes.filter(row => row.ph_id !== athlete.ph_id && searchKey(displayName(row)).includes(query))
+        .sort((a,b)=>displayName(a).localeCompare(displayName(b),'vi')).slice(0,20);
+      if (!matches.length) results.append(element('p','ph-merge-note','Không tìm thấy hồ sơ phù hợp.'));
+      for (const row of matches) {
+        const button = element('button','ph-merge-result');
+        button.type = 'button';
+        const body = element('span','ph-merge-person');
+        body.append(element('strong','',displayName(row)),element('small','', 'Doubles ' + score(value(row,'doubles')) + ' · Mixed ' + score(value(row,'mixed'))));
+        button.append(avatar(row),body);
+        button.onclick = () => selectTarget(row);
+        results.append(button);
+      }
+    }
+    function selectTarget(row) {
+      if (busy) return;
+      target = row;
+      feedback.textContent = '';
+      const expected = {
+        keep_name:displayName(athlete),merge_name:displayName(row),
+        keep_doubles:value(athlete,'doubles'),keep_mixed:value(athlete,'mixed'),
+        merge_doubles:value(row,'doubles'),merge_mixed:value(row,'mixed')
+      };
+      const grid = element('div','ph-merge-comparison');
+      for(const [name, d, m, primary] of [
+        ['Giữ: '+expected.keep_name, expected.keep_doubles, expected.keep_mixed, false],
+        ['Gộp: '+expected.merge_name, expected.merge_doubles, expected.merge_mixed, false],
+        ['Điểm sau khi gộp',average(expected.keep_doubles,expected.merge_doubles),average(expected.keep_mixed,expected.merge_mixed),true]
+      ]) {
+        const card = element('div',primary?'ph-merge-final':'ph-merge-score');
+        card.append(element('b','',name),element('p','', 'Doubles: '+score(d)+' · Mixed: '+score(m)));
+        grid.append(card);
+      }
+      const confirm = element('button','', 'Xác nhận gộp');
+      confirm.type = 'button';
+      const cancel = element('button','secondary','Chọn lại');
+      cancel.type = 'button';
+      cancel.onclick = () => { target=null; preview.replaceChildren(); input.focus(); };
+      confirm.onclick = async () => {
+        if (busy || target !== row) return;
+        busy = true;
+        const controls = [...dialog.querySelectorAll('button,input,select')].map(el=>[el,el.disabled]);
+        for (const [el] of controls) el.disabled=true;
+        feedback.textContent = 'Đang gộp hồ sơ…';
+        try {
+          const {data,error}=await db.rpc('pantry_admin_merge_athletes',{p_keep:athlete.ph_id,p_merge:row.ph_id,p_expected:expected});
+          if (error || !data) throw error ?? new Error('Không nhận được kết quả gộp.');
+          Object.assign(athlete,data);
+          athletes=athletes.filter(item=>item.ph_id!==row.ph_id);
+          page=0;
+          if (dialog.open && selected===athlete) {
+            heading.querySelector('.ph-avatar').replaceWith(avatar(athlete));
+            renderRatings(rating,athlete,true);
+            input.value='';
+            results.replaceChildren();
+            preview.replaceChildren();
+            target=null;
+            feedback.textContent='Đã gộp thành công. Điểm Pantry đã cập nhật.';
+          }
+          render();
+          void Promise.resolve(onMerged()).catch(()=>{});
+        } catch (error) {
+          feedback.textContent=error.message || 'Không gộp được VĐV. Vui lòng thử lại.';
+        } finally {
+          busy=false;
+          for(const [el,disabled] of controls) el.disabled=disabled;
+        }
+      };
+      const buttons=element('div','ph-merge-buttons');
+      buttons.append(confirm,cancel);
+      preview.replaceChildren(grid,buttons);
+      preview.scrollIntoView({block:'nearest',behavior:'smooth'});
+    }
+    input.oninput=renderResults;
+    merge.onclick=()=>{
+      if(busy)return;
+      panel.hidden=!panel.hidden;
+      merge.setAttribute('aria-expanded',String(!panel.hidden));
+      if(!panel.hidden){input.value=displayName(athlete);renderResults();panel.scrollIntoView({block:'nearest',behavior:'smooth'});input.focus();}
+    };
+    panel.append(label,results,preview,feedback);
+    detail.append(panel);
   }
 
   function mountProfileActions(athlete, heading) {

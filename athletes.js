@@ -15,7 +15,7 @@ const nameOf=profile=>linkedDirectory.get(profile.id)?.name ?? profile.name;
 const portraitOf=profile=>linkedDirectory.get(profile.id)?.portrait ?? profile.portrait;
 const displayNickname=profile=>profile.nickname && profile.nickname!==nameOf(profile) ? profile.nickname : '';
 const registration=bindAthleteRegistration(db,async()=>{await load();await phDirectory.refresh()});
-const phDirectory=createPhAthleteDirectory(db,$('phDirectory'),registration.open);
+const phDirectory=createPhAthleteDirectory(db,$('phDirectory'),registration.open,async()=>{await load();if(adminAthletes.length)await loadAdminAthletes()});
 function tab(type){
  $('profileSection').classList.add('hidden');
  $('adminAthleteSection').classList.toggle('hidden',type!=='admin');
