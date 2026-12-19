@@ -32,3 +32,24 @@ test('admin cards keep controls and MLP names without linking to the spectator v
  assert.match(html,/Sửa đội/);
  assert.doesNotMatch(html,/data-public-team/);
 });
+
+test('uses the event rating type and adds displayed Pantry points to three decimals',()=>{
+ const portraits=names.map((player_name,i)=>({player_name,mixed:'3.200',doubles:i?3.201:3.4}));
+ const data={t:{format:'doubles',name:'Mixed Cup'},eventName:'Hỗn Hợp 6.5',teams:[team],members:{a:names},portraits:new Map([['a',portraits]])};
+ const mixed=view.publicHubContent('teams',data);
+ assert.match(mixed,/Tổng Mixed <b>6\.400<\/b>/);
+ assert.equal((mixed.match(/roster-rating">3\.200/g)||[]).length,2);
+ assert.match(view.publicHubContent('teams',{...data,eventName:'Đôi nam'}),/Tổng Doubles <b>6\.601<\/b>/);
+ assert.equal(view.rosterRatingType('Đôi Nam – Nữ 4.6'),'mixed');
+ assert.equal(view.rosterRatingType('Nội dung chính','Mixed Cup'),'mixed');
+});
+
+test('unknown, unlinked or mismatched ratings never produce a partial total',()=>{
+ const first={player_name:names[0],doubles:3.5};
+ for(const second of [undefined,{player_name:names[1],doubles:null},{player_name:'Other',doubles:3}]){
+  const html=view.rosterCard({team,index:0,names,portraits:[first,second],controls:'Admin'});
+  assert.match(html,/roster-rating">3\.500/);
+  assert.match(html,/roster-rating">—/);
+  assert.match(html,/Tổng Doubles <b>—/);
+ }
+});
