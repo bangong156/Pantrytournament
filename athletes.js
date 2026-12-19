@@ -1,3 +1,5 @@
+import './registration.css';
+import {duplicate,fmt} from './registration-tools.js';
 import './athlete-workspace.css';
 import {bindAthleteRegistration} from './athlete-registration.js';
 import {createPhAthleteDirectory} from './ph-athlete-directory.js';
@@ -80,7 +82,7 @@ $('athleteList').addEventListener('click',e=>{
  const row=e.target.closest('[data-athlete-id]');
  if(row)void showAthleteProfile(row.dataset.athleteId);
 });
-$('profileBack').onclick=()=>{location.hash='registered';tab('list')};
+$('profileBack').onclick=()=>{if(location.hash.startsWith('#player/')){location.hash='list';return}location.hash='registered';tab('list')};
 async function showAthleteProfile(id){
  const request=++profileRead;
  $('phDirectory').classList.add('hidden');
@@ -110,6 +112,13 @@ async function showAthleteProfile(id){
  register.textContent='Đăng ký giải';
  register.onclick=()=>void registration.open({id:p.id,name,directory:Boolean(linked),gender:({'Nam':'male','Nữ':'female'})[gender]});
  $('profileActions').append(register);
+ if(linked){
+  const stats=document.createElement('a');
+  stats.className='pt-link';
+  stats.href='#player/'+p.id;
+  stats.textContent='Điểm Pantry & thành tích →';
+  $('profileActions').append(stats);
+ }
  location.hash='profile/'+encodeURIComponent(id);
  $('profileSection').scrollIntoView({behavior:'smooth',block:'start'});
 }
@@ -254,7 +263,58 @@ $('adminAthleteEdit').onsubmit=async e=>{
  }catch(err){adminMessage('Không lưu được: '+err.message)}
  finally{button.disabled=false}
 };
-if(location.hash==='#register')tab('register');
-else if(location.hash.startsWith('#profile/'))void showAthleteProfile(decodeURIComponent(location.hash.slice(9)));
-else tab(location.hash==='#registered'?'list':'ph');
+let directoryRead;
+$('registerName').addEventListener('input',async()=>{
+ directoryRead??=db.rpc('pantry_directory_cards').then(({data})=>data??[]);
+ const same=duplicate(await directoryRead,$('registerName').value);
+ const warning=$('ptDuplicate');
+ warning.replaceChildren();
+ if(same){
+  const a=document.createElement('a');
+  a.href='#player/'+same.ph_id;
+  a.textContent='Đã có tên này trên bảng điểm. Kiểm tra hồ sơ '+same.code+' trước khi gửi.';
+  warning.append(a);
+ }
+});
+
+async function showRecord(id){
+ const request=++profileRead;
+ tab('player');
+ $('profileSection').classList.remove('hidden');
+ const root=$('profileContent');
+ root.textContent='Đang tải thành tích…';
+ const {data,error}=await db.rpc('pantry_player_record',{p_id:id});
+ if(request!==profileRead||$('profileSection').classList.contains('hidden'))return;
+ if(error||!data?.player){root.textContent='Hồ sơ không còn trên bảng điểm.';return}
+ const p=data.player;
+ const stat=(title,value)=>'<div class="profile-stat">'+title+'<strong>'+value+'</strong></div>';
+ const list=(title,rows,render)=>'<h3>'+title+'</h3>'+(rows.length?'<ul class="profile-events">'+rows.map(r=>
+   '<li><b>'+esc(r.tournament)+' · '+esc(r.event)+'</b><small>'+esc(r.start_date)+'</small>'+render(r)+'</li>').join('')+'</ul>':'<p class="muted">Chưa có dữ liệu.</p>');
+ root.innerHTML=`<div class="profile-hero">${p.avatar_url?'<img class="profile-portrait" alt="" referrerpolicy="no-referrer" src="'+esc(p.avatar_url)+'">':''}
+   <div><small>${esc(p.code)} · ${({male:'Nam',female:'Nữ'})[p.directory_gender]||'Chưa rõ'}</small>
+   <h2>${esc(p.display_name)}</h2><p>${esc(p.nickname)}</p></div></div>
+   <button id="recordRegister">Đăng ký giải</button>
+   <div class="profile-details">${stat('Doubles',fmt(p.doubles))}${stat('Mixed',fmt(p.mixed))}
+   ${stat('Tỷ lệ thắng',data.played?Math.round(100*data.wins/data.played)+'%':'—')}
+   ${stat('Đã đấu',data.played)}${stat('Thắng',data.wins)}${stat('Thua',data.played-data.wins)}</div>
+   ${list('Giải sắp tới',data.upcoming,r=>esc(r.team))}
+   ${list('Danh hiệu',data.awards,r=>(r.serie_b?'Seri B · ':'')+(['','Vô địch','Á quân','Hạng ba'][r.placement]||''))}
+   ${list('Lịch sử thi đấu',data.games,r=>'<span>'+esc(r.match_code)+' · '+(r.won?'Thắng':'Thua')+' '+esc(r.own)+' – '+esc(r.other)+'</span>'+esc(r.team)+' gặp '+esc(r.opponent))}
+   <small class="muted">Chỉ tính kết quả các đội đã liên kết với hồ sơ này.</small>`;
+ $('recordRegister').onclick=()=>registration.open({id:p.ph_id,name:p.display_name,directory:true});
+ $('profileSection').scrollIntoView({block:'start'});
+}
+function routeRecord(){
+ if(location.hash.startsWith('#player/'))void showRecord(location.hash.slice(8));
+ else if(location.hash.startsWith('#review/')){
+   $('registrationReviewFilter').value='approved';
+   $('adminAthleteToggle').click();
+ }else if(!location.hash||location.hash==='#list')tab('ph');
+ else if(location.hash==='#register')tab('register');
+ else if(location.hash==='#registered')tab('list');
+ else if(location.hash.startsWith('#profile/')&&$('profileSection').classList.contains('hidden'))void showAthleteProfile(location.hash.slice(9));
+}
+window.addEventListener('hashchange',routeRecord);
+if(location.hash.startsWith('#profile/'))void showAthleteProfile(decodeURIComponent(location.hash.slice(9)));
+else routeRecord();
 load();

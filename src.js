@@ -1,3 +1,5 @@
+import './registration.css';
+import {mountLimits} from './registration-tools.js';
 import { pairRatingType } from './pair-rating.js';
 import { knockoutPodium, downloadAwardsPoster } from './awards-podium.js'
 import { loginEmail } from './account-login.js';
@@ -1078,7 +1080,7 @@ async function renderTeams(t,teams){
    ${canOperate(t.id)?`<label class="ops-fee-toggle"><input type="checkbox" data-roster-fee="${esc(team.id)}" aria-label="Đã đóng lệ phí: ${esc(team.name)}" ${team.fee_paid?'checked':''}> Đã đóng lệ phí</label>`:''}
    <div class="roster-tools">
     <button class="secondary uploadteam" data-team="${team.id}">Poster</button>
-    <button class="secondary editteam" data-team="${team.id}">Sửa đội</button>
+    ${portraits.has(team.id) ? (profile?.role==='admin'?`<a class="pt-swap" href="/athletes.html#review/${team.id}">Đổi partner</a>`:'') : `<button class="secondary editteam" data-team="${team.id}">Sửa đội</button>`}
     <button class="secondary flagbtn" data-team="${team.id}">Ghi chú</button>
     <button class="danger delteam" data-id="${team.id}">Xóa</button>
    </div>
@@ -1086,6 +1088,7 @@ async function renderTeams(t,teams){
   return rosterCard({team,index:i,format:t.format,eventName:activeEvent.name,tournamentName:t.name,names,portraits:portraits.get(team.id),labels,controls});
  }).join('')||'<p>Chưa có đội.</p>'}</div></div>`;
  bindPortraitFallbacks(document.querySelector('#workcontent'));
+ if(profile?.role==='admin'&&!activeEvent.consolation_of)void mountLimits(document.querySelector('#workcontent'),supabase,db.event.id);
  bindRosterFees(db,t.id,teams,epoch);document.querySelector('#blindDraw')?.addEventListener('click',()=>blindDrawModal(t,db,epoch,players||[]));document.querySelector('#toggleEventStart').onclick=async()=>{const b=document.querySelector('#toggleEventStart'),next=!isStarted;if(!confirm(next?'Bắt đầu giải? Hệ thống sẽ khóa xóa tất cả đội.':'Tắt trạng thái bắt đầu? Chỉ được tắt khi chưa có trận đấu hoặc kết quả.'))return;b.disabled=true;const {error}=await supabase.rpc('pantry_set_event_started',{p_event:activeEvent.id,p_started:next});if(error){alert(error.message);b.disabled=false;return}if(epoch===renderEpoch)await workspace(t.id,'teams')};document.querySelector('#goImport').onclick=()=>workspace(t.id,'overview');document.querySelector('#clearAllTeams')?.addEventListener('click',async()=>{
 
  if(!teams.length||isStarted)return;
@@ -1121,7 +1124,7 @@ async function renderTeams(t,teams){
    }catch(e){status.textContent=`Đã thêm ${count}/${rows.length}. Lỗi: ${e.message}. Kiểm tra danh sách trước khi thử lại.`;button.disabled=false}
   };
  }catch(e){area.textContent=e.message}
-};document.querySelector('#addTeam').onclick=()=>addTeamModal(t);document.querySelectorAll('.uploadteam').forEach(b=>b.onclick=async()=>{const team=teams.find(x=>x.id===b.dataset.team);if(!team)return;const input=document.createElement('input');input.type='file';input.accept='image/jpeg,image/png,image/webp';input.onchange=async()=>{const file=input.files?.[0];if(!file)return;if(file.size>8*1024*1024)return alert('Poster tối đa 8 MB.');if(!['image/jpeg','image/png','image/webp'].includes(file.type))return alert('Chỉ hỗ trợ JPG, PNG, WebP.');b.disabled=true;b.textContent='Đang tải ảnh…';try{const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';const path=team.id+'/'+crypto.randomUUID().replaceAll('-','')+'.'+ext;const {error:uploadError}=await supabase.storage.from('pantry-team-posters').upload(path,file,{contentType:file.type,upsert:false});if(uploadError)throw uploadError;const {error:saveError}=await supabase.rpc('pantry_set_team_poster',{p_team:team.id,p_path:path});if(saveError)throw saveError;if(epoch===renderEpoch)await workspace(t.id,'teams')}catch(error){alert('Không thể tải poster: '+error.message);b.disabled=false;b.textContent='Poster'}};input.click()});document.querySelectorAll('.delteam').forEach(b=>b.onclick=async()=>{if(confirm('Xóa đội này khỏi giải?')){await db.from('teams').delete().eq('id',b.dataset.id);if(epoch===renderEpoch)await workspace(t.id,'teams')}});document.querySelectorAll('.editteam').forEach(b=>b.onclick=()=>editTeamModal(teams.find(team=>team.id===b.dataset.team),members||[],pm,t));document.querySelectorAll('.flagbtn').forEach(b=>b.onclick=()=>flagTeamModal(b.dataset.team,members||[],pm,t))}
+};document.querySelector('#addTeam').onclick=()=>addTeamModal(t);document.querySelectorAll('.uploadteam').forEach(b=>b.onclick=async()=>{const team=teams.find(x=>x.id===b.dataset.team);if(!team)return;const input=document.createElement('input');input.type='file';input.accept='image/jpeg,image/png,image/webp';input.onchange=async()=>{const file=input.files?.[0];if(!file)return;if(file.size>8*1024*1024)return alert('Poster tối đa 8 MB.');if(!['image/jpeg','image/png','image/webp'].includes(file.type))return alert('Chỉ hỗ trợ JPG, PNG, WebP.');b.disabled=true;b.textContent='Đang tải ảnh…';try{const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';const path=team.id+'/'+crypto.randomUUID().replaceAll('-','')+'.'+ext;const {error:uploadError}=await supabase.storage.from('pantry-team-posters').upload(path,file,{contentType:file.type,upsert:false});if(uploadError)throw uploadError;const {error:saveError}=await supabase.rpc('pantry_set_team_poster',{p_team:team.id,p_path:path});if(saveError)throw saveError;if(epoch===renderEpoch)await workspace(t.id,'teams')}catch(error){alert('Không thể tải poster: '+error.message);b.disabled=false;b.textContent='Poster'}};input.click()});document.querySelectorAll('.delteam').forEach(b=>b.onclick=async()=>{if(confirm('Xóa đội này khỏi giải?')){const {error}=await db.from('teams').delete().eq('id',b.dataset.id);if(error)return alert(error.message);if(epoch===renderEpoch)await workspace(t.id,'teams')}});document.querySelectorAll('.editteam').forEach(b=>b.onclick=()=>editTeamModal(teams.find(team=>team.id===b.dataset.team),members||[],pm,t));document.querySelectorAll('.flagbtn').forEach(b=>b.onclick=()=>flagTeamModal(b.dataset.team,members||[],pm,t))}
 async function insertRosterTeam(db,name,players){
  const {data:team,error}=await db.from('teams').insert({tournament_id:db.event.tournament_id,name}).select().single();
  if(error)throw error;

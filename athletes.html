@@ -21,7 +21,7 @@
   <button id="adminDirectory" type="button" class="secondary">Sửa hồ sơ trên bảng điểm</button>
 </nav>
 <section id="adminReviewPanel" aria-label="Duyệt đăng ký">
-  <div class="athlete-panel-tools"><label>Trạng thái<select id="registrationReviewFilter"><option value="pending">Chờ duyệt</option><option value="approved">Đã duyệt</option><option value="rejected">Đã từ chối</option></select></label>
+  <div class="athlete-panel-tools"><label>Trạng thái<select id="registrationReviewFilter"><option value="pending">Chờ duyệt</option><option value="waiting">Danh sách chờ</option><option value="withdrawn">Đã rút đội</option><option value="approved">Đã duyệt</option><option value="rejected">Đã từ chối</option></select></label>
   <button id="refreshRegistrationReview" type="button" class="secondary">Làm mới</button></div>
   <p id="registrationReviewMessage" class="muted" role="status"></p>
   <div class="athlete-review-grid">
@@ -34,7 +34,7 @@
   <div class="ph-toolbar">
     <div><h2 id="phTitle">Bảng điểm Pantry</h2><p id="phStatus" role="status">Đang tải danh sách VĐV…</p><button type="button" id="phRetry" hidden>Thử lại</button></div>
     <div class="ph-filters">
-      <label class="ph-search" for="phSearch">Tìm vận động viên<input id="phSearch" type="search" placeholder="Nhập họ tên"></label>
+      <label class="ph-search" for="phSearch">Tìm vận động viên<input id="phSearch" type="search" placeholder="Tên, biệt danh hoặc mã PT"></label>
       <label for="phGender">Giới tính<select id="phGender"><option value="all">Tất cả</option><option value="male">Nam</option><option value="female">Nữ</option><option value="unknown">Chưa rõ</option></select></label>
       <label for="phSort">Sắp xếp<select id="phSort"><option value="doubles-desc">Doubles · Cao xuống thấp</option><option value="doubles-asc">Doubles · Thấp lên cao</option><option value="mixed-desc">Mixed · Cao xuống thấp</option><option value="mixed-asc">Mixed · Thấp lên cao</option><option value="name-asc">Tên · A–Z</option></select></label>
     </div>
@@ -64,6 +64,7 @@
       <div>
         <label for="registerName">Họ và tên thật *</label>
         <input id="registerName" name="full_name" autocomplete="name" minlength="2" maxlength="120" required>
+        <small id="ptDuplicate" role="status"></small>
       </div>
       <div>
         <label for="registerNickname">Biệt danh (không bắt buộc)</label>
@@ -99,11 +100,11 @@
   <form id="eventRegistrationForm">
     <label>Giải<select required id="registrationTournament"></select></label>
     <label>Nội dung<select required id="registrationEvent"></select></label>
-    <div class="registration-partner">
-      <label for="registrationPartnerSearch">Partner (đồng đội)</label>
-      <input id="registrationPartnerSearch" type="search" placeholder="Tìm theo tên VĐV" autocomplete="off" aria-controls="registrationPartnerResults">
-      <div id="registrationPartnerSelected" hidden></div>
-      <div id="registrationPartnerResults" aria-label="Kết quả tìm partner" hidden></div>
+    <p id="registrationLimits" role="status"></p><div class="registration-partner" hidden>
+      <label for="registrationPartnerSearch">Partner (không bắt buộc)</label>
+      <input id="registrationPartnerSearch" type="search" placeholder="Tên, biệt danh hoặc mã PT" autocomplete="off" aria-controls="registrationPartnerResults">
+      <div id="registrationPartnerSelected" data-chosen hidden></div>
+      <div id="registrationPartnerResults" data-options aria-label="Kết quả tìm partner" hidden></div>
       <small id="registrationPartnerHint" class="muted" role="status">Chọn partner từ Bảng điểm Pantry (không bắt buộc).</small>
     </div>
     <label>Số điện thoại liên hệ<input type="tel" name="contact" autocomplete="tel" maxlength="25" required></label>

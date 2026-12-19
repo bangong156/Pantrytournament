@@ -1,0 +1,36 @@
+.pt-limits{margin:16px 0;padding:16px;background:#f7f8f0;border:1px solid #d5dec8;border-radius:14px}
+.pt-limits summary,.pt-review summary{font-weight:700;cursor:pointer}
+.pt-limits form{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:12px 0}
+.pt-limits label{display:block;font-size:14px;font-weight:600}
+.pt-limits input[type=number]{display:block;max-width:165px;margin-top:5px}
+.pt-limits input[type=checkbox]{width:auto;min-height:0;accent-color:#344b27}
+.pt-swap,.pt-link{display:inline-flex;align-items:center;min-height:42px;font-weight:700;padding:8px;color:#344b27}
+.pt-code,.pt-review small,.pt-person small{display:block;color:#617352;font-size:12px;font-weight:500;margin:3px 0}
+.pt-review{background:#fffef9;border:1px solid #d5dec8;border-radius:15px;padding:15px;margin:10px 0;overflow-wrap:anywhere}
+.pt-review .tabs{gap:6px;margin-top:14px}
+.pt-review button{font-size:14px;padding:10px 12px}
+.pt-review button:disabled{opacity:.55;cursor:default}
+.pt-review [role=status],#ptDuplicate a{color:#95391b;font-weight:600}
+.pt-review details{margin:8px 0;font-size:14px}
+.pt-person{display:flex;align-items:center;gap:10px;font-weight:650;margin:9px 0;width:100%;text-align:left;font-size:15px;color:#263a21}
+.pt-person img,.pt-avatar{width:42px;height:42px;border-radius:50%;background:#e8efda;object-fit:cover;flex:none;display:grid;place-items:center}
+.pt-person b{margin-left:auto;font-variant-numeric:tabular-nums}
+.pt-tag{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;border-radius:9px;padding:8px;font-size:13px;font-weight:600;margin:5px 0;color:#4a5147;background:#eaebe8}
+.pt-tag.ok{background:#e3f2dc;color:#27511b}
+.pt-tag.near{background:#fff0c5;color:#765000}
+.pt-tag.over{background:#ffe4dc;color:#922916}
+.pt-options{max-height:260px;overflow:auto}
+.pt-options button,#eventRegistrationDialog #registrationPartnerResults button{display:block;width:100%;padding:5px 10px;background:white;color:#233716}
+#eventRegistrationDialog #registrationPartnerSelected{display:block}
+#eventRegistrationDialog #registrationPartnerSelected[hidden]{display:none}
+#registrationLimits{font-size:14px;font-weight:650}
+#registrationLimits:empty{display:none}
+#registrationPartnerResults button:hover,.pt-options button:hover{outline:2px solid #718658;outline-offset:-2px}
+.pt-review [data-chosen]{margin-bottom:10px}
+#profileContent{overflow-wrap:anywhere}
+
+#registrationPartnerHint[hidden]{display:none}
+.pt-review input{min-width:0}
+.pt-review .fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+#registrationReviewMessage{font-weight:600}
+.pt-limits label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px}

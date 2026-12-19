@@ -68,7 +68,7 @@ export function createPhAthleteDirectory(db, section, openRegistration, onMerged
     const [sortField, direction] = sort.value.split('-');
     const filtered = athletes.filter(athlete =>
       (gender.value === 'all' || gender.value === (athlete.directory_gender ?? 'unknown')) &&
-      searchKey(displayName(athlete)).includes(query)
+      [displayName(athlete),athlete.nickname,athlete.code].some(v=>searchKey(v||'').includes(query))
     );
     filtered.sort((a, b) => {
       if (sortField !== 'name') {
@@ -90,6 +90,7 @@ export function createPhAthleteDirectory(db, section, openRegistration, onMerged
       const profile = element('button', 'ph-person');
       profile.type = 'button';
       profile.append(avatar(athlete), element('span', '', displayName(athlete)));
+      if(athlete.code)profile.lastChild.append(element('small','pt-code',athlete.code));
       profile.onclick = () => void openDetail(athlete);
       name.append(profile);
       row.append(name, ...fields.map(([key]) => element('td', 'ph-score', score(pantryRating(athlete, key)))));
@@ -118,6 +119,13 @@ export function createPhAthleteDirectory(db, section, openRegistration, onMerged
         rows.push(...data);
         if (data.length < batchSize) break;
       }
+      const {data:cards} = await db.rpc('pantry_directory_cards');
+      const byId=new Map((cards??[]).map(r=>[r.ph_id,r]));
+      for(const row of rows){
+        const card=byId.get(row.ph_id);
+        row.code=card?.code;
+        row.nickname=card?.nickname;
+      }
       athletes = rows;
       loaded = true;
       render();
@@ -142,7 +150,10 @@ export function createPhAthleteDirectory(db, section, openRegistration, onMerged
       dialog.close();
       void openRegistration({id: athlete.ph_id, name: displayName(athlete), directory: true});
     };
-    detail.replaceChildren(heading, rating, register);
+    const link=element('a','pt-link','Xem hồ sơ & thành tích →');
+    link.href='#player/'+athlete.ph_id;
+    link.onclick=()=>dialog.close();
+    detail.replaceChildren(heading,element('small','pt-code',[athlete.code,athlete.nickname].filter(Boolean).join(' · ')), rating, register,link);
     renderRatings(rating, athlete, false);
     dialog.showModal();
     const isOpen = () => dialog.open && heading.isConnected && selected === athlete;
