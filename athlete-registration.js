@@ -191,7 +191,8 @@ export function bindAthleteRegistration(db, onProfileApproved) {
   const profileList = get('profileReviewList');
   const eventList = get('eventReviewList');
 
-  function reviewRow(id, kind, title, description, imageUrl, state) {
+  function reviewRow(id, kind, title, description, imageUrl, state, entry = null) {
+    const willTransfer = kind === 'event' && entry?.format === 'doubles' && Boolean(entry.partner_name);
     const row = document.createElement('div');
     row.className = 'athlete-workspace-card';
     if (imageUrl) {
@@ -215,7 +216,7 @@ export function bindAthleteRegistration(db, onProfileApproved) {
       for (const approve of [true, false]) {
         const button = document.createElement('button');
         button.type = 'button';
-        button.textContent = approve ? 'Duyệt' : 'Từ chối';
+        button.textContent = approve ? (willTransfer ? 'Duyệt & thêm đội' : 'Duyệt') : 'Từ chối';
         if (!approve) button.className = 'secondary';
         actions.append(button);
         button.onclick = async () => {
@@ -227,7 +228,7 @@ export function bindAthleteRegistration(db, onProfileApproved) {
             return;
           }
           await loadReview();
-          reviewMessage.textContent = approve ? 'Đã duyệt.' : 'Đã từ chối.';
+          reviewMessage.textContent = approve ? (willTransfer ? 'Đã duyệt và đưa cặp vào danh sách VĐV/Đội của nội dung ' + entry.event + '.' : 'Đã duyệt.') : 'Đã từ chối.';
           if (approve && kind === 'profile') void onProfileApproved();
         };
       }
@@ -245,7 +246,8 @@ export function bindAthleteRegistration(db, onProfileApproved) {
     const profiles = data.profiles.map(({id, submitted_profile: profile}) => reviewRow(id, 'profile', profile.full_name,
       [profile.nickname, profile.gender, profile.pvna_phone].filter(Boolean).join(' · '), profile.portrait_url, state));
     const entries = data.events.map(entry => reviewRow(entry.id, 'event', [entry.name, entry.partner_name].filter(Boolean).join(' – '),
-      [entry.tournament, entry.event, entry.start_date, entry.contact].filter(Boolean).join(' · '), null, state));
+      [entry.tournament, entry.event, entry.start_date, entry.contact,
+        entry.roster_team_id ? 'Đã chuyển vào danh sách đội' : state === 'pending' && entry.format === 'doubles' && entry.partner_name ? 'Duyệt sẽ tự thêm cặp vào nội dung' : null].filter(Boolean).join(' · '), null, state, entry));
     const empty = text => {
       const message = document.createElement('p');
       message.className = 'athlete-review-empty';
