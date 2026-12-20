@@ -84,16 +84,25 @@
 .ph-admin-actions { margin-top: 18px; padding-top: 12px; border-top: 1px solid #d9dece; }
 .ph-admin-actions button { margin: 8px 8px 0 0; }
 
-.ph-merge-toggle { font-size:.8rem; padding:6px 10px; flex:none; margin-left:auto; }
-.ph-merge-panel { margin-top:16px; padding:14px; border:1px solid #d9dece; border-radius:12px; background:#f5f6ee; }
-.ph-merge-panel h3 { margin:0 0 8px; }
-.ph-merge-note { color:#59684c; font-size:.85rem; margin:6px 0; }
-.ph-merge-results { max-height:230px; overflow:auto; margin:8px 0; }
-.ph-merge-result { display:flex; gap:10px; align-items:center; text-align:left; width:100%; background:#fffdf6; color:#28341f; border:1px solid #dce1d4; margin:4px 0; padding:8px; }
-.ph-merge-person { min-width:0; flex:1; overflow-wrap:anywhere; }
-.ph-merge-person small { display:block; color:#59684c; margin-top:2px; font-weight:400; }
-.ph-merge-comparison { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:10px; }
-.ph-merge-score,.ph-merge-final { background:#fffdf6; border:1px solid #d9dece; padding:10px; border-radius:10px; overflow-wrap:anywhere; }
-.ph-merge-final { grid-column:1/-1; background:#e5ebd9; }
-.ph-merge-comparison p { margin:4px 0 0; font-size:.87rem; }
-.ph-merge-buttons { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+/* Keep the portrait still while the silver rim catches the light. */
+.silver-portrait {
+  display:inline-grid;position:relative;isolation:isolate;place-items:center;
+  flex:none;padding:4px;border:0;border-radius:50%;cursor:zoom-in;
+  background:#aab2bc;box-shadow:0 0 0 1px #909ca5,0 3px 9px #27364426;
+}
+.silver-portrait::before {
+  content:"";position:absolute;inset:0;border-radius:inherit;z-index:-1;
+  background:conic-gradient(#a3afbb,#fff 10%,#798795 22%,#ecf4ff 34%,#fff 39%,#85929f 52%,#fff 65%,#c3d1df 74%,#738192 83%,#fff 92%,#a3afbb);
+  animation:silver-turn 9s linear infinite;
+}
+.silver-portrait::after {
+  content:"";position:absolute;right:4%;top:3%;width:25%;aspect-ratio:1;
+  background:white;clip-path:polygon(50% 0,58% 39%,100% 50%,59% 58%,50% 100%,41% 58%,0 50%,41% 41%);
+  animation:silver-glint 2.8s ease-in-out infinite;
+}
+.silver-portrait>:is(.ph-avatar,.profile-portrait){display:grid;box-shadow:0 0 0 1px white}
+.silver-portrait:focus-visible{outline:3px solid #405f30;outline-offset:4px}
+.ph-detail-heading h2{min-width:0}
+@keyframes silver-turn{to{transform:rotate(1turn)}}
+@keyframes silver-glint{0%,65%,100%{transform:scale(.6);opacity:.45}80%{transform:scale(1.2);opacity:1}}
+@media(prefers-reduced-motion:reduce){.silver-portrait::before,.silver-portrait::after{animation:none}}

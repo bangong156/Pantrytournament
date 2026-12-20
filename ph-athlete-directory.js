@@ -47,6 +47,31 @@ function avatar(athlete) {
   return frame;
 }
 
+export function bindPortraitZoom(root) {
+  const portrait=root.querySelector('.ph-avatar, .profile-portrait');
+  if(!portrait)return;
+  const existing=portrait.parentElement.closest('.silver-portrait');
+  if(existing)existing.replaceWith(portrait);
+  const img=portrait.matches('img')?portrait:portrait.querySelector('img');
+  if(!img||!img.getAttribute('src'))return;
+  const button=element('button','silver-portrait');
+  button.type='button';
+  button.setAttribute('aria-label','Xem ảnh lớn của '+root.querySelector('h2').textContent);
+  button.setAttribute('aria-haspopup','dialog');
+  button.onclick=()=>{
+    const viewer=document.getElementById('avatarPreview');
+    const large=viewer.querySelector('img');
+    const name=root.querySelector('h2').textContent;
+    document.getElementById('avatarCaption').textContent=name;
+    large.alt=name;
+    large.src=img.currentSrc||img.src;
+    viewer.showModal();
+  };
+  portrait.replaceWith(button);
+  button.append(portrait);
+  img.addEventListener('error',()=>button.replaceWith(portrait),{once:true});
+}
+
 export function createPhAthleteDirectory(db, section, openRegistration, onMerged = () => {}) {
   const search = section.querySelector('#phSearch');
   const gender = section.querySelector('#phGender');
@@ -145,6 +170,7 @@ export function createPhAthleteDirectory(db, section, openRegistration, onMerged
     const name = element('h2', '', displayName(athlete));
     name.id = 'phDetailName';
     heading.append(avatar(athlete), name);
+    bindPortraitZoom(heading);
     const rating = element('div');
     const register = element('button', 'secondary', 'Đăng ký giải');
     register.type = 'button';
@@ -253,6 +279,7 @@ export function createPhAthleteDirectory(db, section, openRegistration, onMerged
           page=0;
           if (dialog.open && selected===athlete) {
             heading.querySelector('.ph-avatar').replaceWith(avatar(athlete));
+            bindPortraitZoom(heading);
             renderRatings(rating,athlete,true);
             input.value='';
             results.replaceChildren();
@@ -318,6 +345,7 @@ export function createPhAthleteDirectory(db, section, openRegistration, onMerged
         if (error || !data) throw error ?? new Error('Profile unavailable');
         Object.assign(athlete, data);
         heading.querySelector('.ph-avatar').replaceWith(avatar(athlete));
+        bindPortraitZoom(heading);
         render();
         input.value = '';
         feedback.textContent = 'Đã lưu ảnh đại diện.';
@@ -391,6 +419,7 @@ export function createPhAthleteDirectory(db, section, openRegistration, onMerged
         if (title && title.textContent !== name) {
           title.textContent = name;
           heading.querySelector('.ph-avatar').replaceWith(avatar(athlete));
+          bindPortraitZoom(heading);
         }
       };
       const genderLabel = element('label', '', 'Giới tính');
