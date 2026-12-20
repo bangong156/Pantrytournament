@@ -67,3 +67,46 @@
 #avatarPreview>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;overflow-wrap:anywhere}
 #avatarPreview button{flex:none;padding:10px 14px}
 #avatarPreview img{display:block;width:100%;height:auto;max-height:74dvh;object-fit:contain;background:#172211}
+
+/* Silver glints only on selected tournament partners. */
+#pairSlots .filled .slot-face {
+  overflow:visible;
+  margin-block:4px;
+  box-shadow:0 0 0 1px white,0 0 0 4px #b4c2ce,0 3px 12px #526d8938;
+}
+#pairSlots .slot-face img {border-radius:inherit}
+#pairSlots .filled .slot-face::before,
+#pairSlots .filled .slot-face::after {
+  content:"";
+  position:absolute;
+  pointer-events:none;
+}
+#pairSlots .filled .slot-face::before {
+  inset:-4px;
+  border-radius:50%;
+  background:conic-gradient(#8396a8,#fff 12%,#afc0d2 19%,#64788d 30%,#faffff 45%,#95a7bc 53%,#fff 64%,#75889a 78%,#edf7ff 92%,#8396a8);
+  -webkit-mask:radial-gradient(closest-side,transparent calc(100% - 3px),black calc(100% - 2.5px));
+  mask:radial-gradient(closest-side,transparent calc(100% - 3px),black calc(100% - 2.5px));
+}
+#pairSlots .filled .slot-face::after {
+  width:17px;
+  height:17px;
+  top:11%;
+  right:11%;
+  margin:-8.5px;
+  background:white;
+  clip-path:polygon(50% 0,60% 39%,100% 50%,60% 61%,50% 100%,40% 61%,0 50%,40% 39%);
+  opacity:.85;
+}
+@media (prefers-reduced-motion:no-preference) {
+  #pairSlots .filled .slot-face::before {animation:pairSilver 7s linear infinite}
+  #pairSlots .filled .slot-face::after {animation:pairGlint 3.5s ease-in-out infinite}
+  #pairSlots #slotTwo.filled .slot-face::before,
+  #pairSlots #slotTwo.filled .slot-face::after {animation-delay:-1.75s}
+}
+@keyframes pairSilver {to{transform:rotate(1turn)}}
+@keyframes pairGlint {
+  0%,38%,100% {opacity:0;transform:scale(.25) rotate(-25deg)}
+  15% {opacity:1;transform:scale(1.15) rotate(0)}
+  25% {opacity:.75;transform:scale(.8) rotate(15deg)}
+}
