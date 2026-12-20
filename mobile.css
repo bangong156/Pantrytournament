@@ -93,7 +93,6 @@
  .athletes-page .panel,.quick-play-page .panel{min-width:0;padding:15px}
  .athletes-page .tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
  .athletes-page .tabs button{min-width:0;padding:10px 6px;font-size:13px}
- .athletes-page .tabs #adminAthleteToggle{grid-column:1/-1}
  .athletes-page .person{align-items:flex-start;min-width:0}
  .athletes-page .person img{flex:0 0 62px}
  .athletes-page .person>div{min-width:0;overflow-wrap:break-word}

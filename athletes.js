@@ -8,79 +8,32 @@ import {createClient} from '@supabase/supabase-js';
 const db=createClient('https://duuklzzxpegptsarcbqq.supabase.co','sb_publishable_FmGKX67AD3M4QvCuL3dSyg_w0X5vIX9');
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
-let athletes=[];
 let linkedDirectory=new Map();
 let listRead=0;
 let profileRead=0;
 const searchKey=value=>String(value??'').toLocaleLowerCase('vi').normalize('NFD').replace(/\p{M}/gu,'').replaceAll('đ','d').trim();
 const nameOf=profile=>linkedDirectory.get(profile.id)?.name ?? profile.name;
-const portraitOf=profile=>linkedDirectory.get(profile.id)?.portrait ?? profile.portrait;
-const displayNickname=profile=>profile.nickname && profile.nickname!==nameOf(profile) ? profile.nickname : '';
-const registration=bindAthleteRegistration(db,async()=>{await load();await phDirectory.refresh()});
-const phDirectory=createPhAthleteDirectory(db,$('phDirectory'),registration.open,async()=>{await load();if(adminAthletes.length)await loadAdminAthletes()});
+const registration=bindAthleteRegistration(db,async()=>{await phDirectory.refresh();await loadAdminAthletes()});
+const phDirectory=createPhAthleteDirectory(db,$('phDirectory'),registration.open,async()=>{if(adminAthletes.length)await loadAdminAthletes()});
 function tab(type){
  $('profileSection').classList.add('hidden');
  $('adminAthleteSection').classList.toggle('hidden',type!=='admin');
  $('phDirectory').classList.toggle('hidden',type!=='ph');
- $('listSection').classList.toggle('hidden',type!=='list');
  $('registerSection').classList.toggle('hidden',type!=='register');
- for(const [id,key] of [['tabPh','ph'],['tabList','list'],['tabRegister','register'],['adminAthleteToggle','admin']]){
+ for(const [id,key] of [['tabPh','ph'],['tabRegister','register'],['adminAthleteToggle','admin']]){
   $(id).classList.toggle('secondary',key!==type);
   $(id).setAttribute('aria-pressed',String(key===type));
  }
  if(type==='ph')void phDirectory.load();
- if(type==='list')void load();
 }
 $('tabPh').onclick=()=>{location.hash='list';tab('ph')};
-$('tabList').onclick=()=>{location.hash='registered';tab('list')};
 $('tabRegister').onclick=()=>{location.hash='register';tab('register')};
 $('tabEventRegistration').onclick=()=>registration.open();
-async function load(){
- const request=++listRead;
- const {data,error}=await db.rpc('pantry_athlete_public_list');
- if(request!==listRead)return;
- if(error){$('athleteListCount').textContent='Không tải được hồ sơ: '+error.message;return}
- const profiles=data??[];
- const linked=new Map();
- for(let i=0;i<profiles.length;i+=100){
-  const ids=profiles.slice(i,i+100).map(profile=>profile.id);
-  const {data:rows}=await db.from('pantry_ph_athletes')
-   .select('ph_id,display_name,custom_display_name,avatar_url,custom_avatar_url')
-   .is('removed_at',null).in('ph_id',ids);
-  if(request!==listRead)return;
-  for(const row of rows??[]){
-   linked.set(row.ph_id,{name:row.custom_display_name??row.display_name,portrait:row.custom_avatar_url??row.avatar_url});
-  }
- }
- athletes=profiles;
- linkedDirectory=linked;
- renderAthletes();
- if(adminAthletes.length)renderAdminAthletes();
-}
-function renderAthletes(){
- const query=searchKey($('search').value);
- const items=athletes.filter(profile=>searchKey(nameOf(profile)+' '+profile.nickname).includes(query));
- items.sort((a,b)=>nameOf(a).localeCompare(nameOf(b),'vi'));
- $('athleteListCount').textContent=items.length.toLocaleString('vi')+' hồ sơ';
- $('athleteList').innerHTML=items.length?items.map(profile=>{
-  const name=nameOf(profile),nickname=displayNickname(profile),count=profile.events?.length??0;
-  return `<button type="button" class="athlete-workspace-card" data-athlete-id="${esc(profile.id)}">
-    <img loading="lazy" src="${esc(portraitOf(profile))}" alt="">
-    <span><strong>${esc(name)}</strong>${nickname?`<small>${esc(nickname)}</small>`:''}
-    <small>${count} nội dung đã đăng ký</small></span>
-  </button>`;
- }).join(''):'<p class="muted">Chưa có hồ sơ phù hợp.</p>';
-}
-$('search').oninput=renderAthletes;
-$('athleteList').addEventListener('click',e=>{
- const row=e.target.closest('[data-athlete-id]');
- if(row)void showAthleteProfile(row.dataset.athleteId);
-});
-$('profileBack').onclick=()=>{if(location.hash.startsWith('#player/')){location.hash='list';return}location.hash='registered';tab('list')};
+$('profileBack').onclick=()=>{location.hash='list'};
 async function showAthleteProfile(id){
  const request=++profileRead;
  $('phDirectory').classList.add('hidden');
- $('profileSection').classList.remove('hidden');$('listSection').classList.add('hidden');$('registerSection').classList.add('hidden');$('adminAthleteSection').classList.add('hidden');
+ $('profileSection').classList.remove('hidden');$('registerSection').classList.add('hidden');$('adminAthleteSection').classList.add('hidden');
  $('profileContent').textContent='Đang tải hồ sơ…';
  const {data:p,error}=await db.rpc('pantry_athlete_public_profile',{p_athlete_id:id});
  if(request!==profileRead||$('profileSection').classList.contains('hidden'))return;
@@ -164,9 +117,24 @@ $('registerForm').onsubmit=async ev=>{
 let adminAthletes=[];
 const adminMessage=text=>{$('adminAthleteMessage').textContent=text};
 async function loadAdminAthletes(){
+ const request=++listRead;
  const {data,error}=await db.rpc('pantry_admin_athletes');
+ if(request!==listRead)return;
  if(error){adminMessage('Không tải được hồ sơ: '+error.message);return}
- adminAthletes=data||[];$('adminAthleteWorkspace').classList.remove('hidden');$('adminAthleteLogin').classList.add('hidden');renderAdminAthletes();void registration.loadReview();
+ const profiles=data??[];
+ const linked=new Map();
+ for(let i=0;i<profiles.length;i+=100){
+  const ids=profiles.slice(i,i+100).map(profile=>profile.id);
+  const {data:rows}=await db.from('pantry_ph_athletes')
+   .select('ph_id,display_name,custom_display_name,avatar_url,custom_avatar_url')
+   .is('removed_at',null).in('ph_id',ids);
+  if(request!==listRead)return;
+  for(const row of rows??[]){
+   linked.set(row.ph_id,{name:row.custom_display_name??row.display_name,portrait:row.custom_avatar_url??row.avatar_url});
+  }
+ }
+ linkedDirectory=linked;
+ adminAthletes=profiles;$('adminAthleteWorkspace').classList.remove('hidden');$('adminAthleteLogin').classList.add('hidden');renderAdminAthletes();void registration.loadReview();
 }
 function renderAdminAthletes(){
  const q=searchKey($('adminAthleteSearch').value);
@@ -254,7 +222,7 @@ $('adminAthleteEdit').onsubmit=async e=>{
   const payload={...profileFields(form),pvna_rating,other_system,other_rating};
   const photo=form.elements.namedItem('portrait').files[0];if(photo)payload.portrait_url=await upload(photo);
   const {error}=await db.rpc('pantry_admin_update_athlete',{p_id:form.elements.namedItem('id').value,p_data:payload});if(error)throw error;
-  adminMessage('Đã lưu chỉnh sửa thành công.');form.classList.add('hidden');await loadAdminAthletes();await load();
+  adminMessage('Đã lưu chỉnh sửa thành công.');form.classList.add('hidden');await loadAdminAthletes();
  }catch(err){adminMessage('Không lưu được: '+err.message)}
  finally{button.disabled=false}
 };
@@ -313,10 +281,9 @@ function routeRecord(){
    $('adminAthleteToggle').click();
  }else if(!location.hash||location.hash==='#list')tab('ph');
  else if(location.hash==='#register')tab('register');
- else if(location.hash==='#registered')tab('list');
+ else if(location.hash==='#registered'){history.replaceState(null,'',location.pathname+location.search+'#list');tab('ph')}
  else if(location.hash.startsWith('#profile/')&&$('profileSection').classList.contains('hidden'))void showAthleteProfile(location.hash.slice(9));
 }
 window.addEventListener('hashchange',routeRecord);
 if(location.hash.startsWith('#profile/'))void showAthleteProfile(decodeURIComponent(location.hash.slice(9)));
 else routeRecord();
-load();
