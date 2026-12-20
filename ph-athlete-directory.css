@@ -106,3 +106,18 @@
 @keyframes silver-turn{to{transform:rotate(1turn)}}
 @keyframes silver-glint{0%,65%,100%{transform:scale(.6);opacity:.45}80%{transform:scale(1.2);opacity:1}}
 @media(prefers-reduced-motion:reduce){.silver-portrait::before,.silver-portrait::after{animation:none}}
+
+/* A narrow silver edge outside the photo, without resizing directory rows. */
+.ph-table .ph-avatar { overflow:visible; }
+.ph-table .ph-avatar img { border-radius:50%; }
+.ph-table .ph-avatar::after {
+  content:"";
+  position:absolute;
+  inset:-2px;
+  border-radius:50%;
+  pointer-events:none;
+  background:conic-gradient(from 25deg,#8996a4,#f8fcff 12%,#a3b0bd 24%,#697887 36%,#eaf1fa 49%,#8e9caa 63%,#fff 79%,#acbac8 90%,#8996a4);
+  -webkit-mask:radial-gradient(closest-side,transparent calc(100% - 2px),#000 calc(100% - 1.6px));
+  mask:radial-gradient(closest-side,transparent calc(100% - 2px),#000 calc(100% - 1.6px));
+  box-shadow:0 0 0 .5px #aab5c0;
+}
