@@ -91,7 +91,9 @@ export function createPhAthleteDirectory(db, section, openRegistration, onMerged
       profile.type = 'button';
       profile.append(avatar(athlete), element('span', '', displayName(athlete)));
       if(athlete.code)profile.lastChild.append(element('small','pt-code',athlete.code));
-      profile.onclick = () => void openDetail(athlete);
+      profile.onclick = () => location.hash==='#join'
+        ? openRegistration({id:athlete.ph_id,name:displayName(athlete),directory:true})
+        : openDetail(athlete);
       name.append(profile);
       row.append(name, ...fields.map(([key]) => element('td', 'ph-score', score(pantryRating(athlete, key)))));
       fragment.append(row);

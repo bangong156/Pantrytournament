@@ -56,6 +56,13 @@ function registrationLink(value){
  if(!input||/\s/.test(input))return null;
  try{const url=new URL(input);return url.protocol==='https:'&&url.hostname&&!url.username&&!url.password?url.href:null}catch{return null}
 }
+async function openTournamentIds(){
+ const {data,error}=await supabase.rpc('pantry_open_registrations');
+ return new Set((error?[]:data||[]).map(row=>row.tournament_id));
+}
+function signupUrl(id,external,open){
+ return registrationLink(external)||(open?'/athletes.html?registerFor='+encodeURIComponent(id)+'#join':null);
+}
 function stopLive(){stopPublicVideo();if(liveTimer)clearInterval(liveTimer);if(discoveryTimer)clearInterval(discoveryTimer);discoveryTimer=null;liveTimer=null;liveView=null;liveBusy=false}
 function startLive(view,refresh){stopLive();liveView=view;liveTimer=setInterval(async()=>{if(liveBusy||liveView!==view||document.querySelector('#modal')?.hasChildNodes()||document.activeElement?.matches('input[type=number],.match-court-select'))return;if(view.startsWith('ref:')&&[...document.querySelectorAll('[data-ref-s1],[data-ref-s2]')].some(x=>x.value!==x.dataset.original))return;if(view.startsWith('admin:matches:')&&[...document.querySelectorAll('[data-s1],[data-s2]')].some(x=>x.value!==x.dataset.original))return;liveBusy=true;try{await refresh()}catch(error){console.error('Live refresh:',error)}finally{liveBusy=false}},15000)}
 function clearRefereeSession(tid){localStorage.removeItem(`pantry_ref_${tid}`);if(localStorage.getItem('pantry_ref_active')===tid)localStorage.removeItem('pantry_ref_active')}
@@ -109,11 +116,11 @@ const eventType=t=>t.event_type==='minigame'?'MINIGAME':'GIẢI ĐẤU';
 const eventFormat=t=>t.format==='mlp'?'Đồng đội / MLP':'Đánh đôi';
 function discoveryCard(t,live=false,progress=''){
  const id=esc(t.id),status=live?'🟢 ĐANG DIỄN RA':eventCategory(t.start_date,vietnamToday())==='upcoming'?'📅 SẮP DIỄN RA':'🏆 ĐÃ KẾT THÚC';
- const poster=posterUrl(t.id,t.poster_path),registrationUrl=registrationLink(t.registration_url);
+ const poster=posterUrl(t.id,t.poster_path),registrationUrl=signupUrl(t.id,t.registration_url,t.signupOpen);
  const visual=poster?`<img class="discovery-poster-image" src="${esc(poster)}" alt="Poster giải ${esc(t.name)}" loading="lazy" decoding="async">`:`<div class="discovery-poster-placeholder"><span>THE PANTRY</span><strong>${esc(t.name)}</strong><small>PICKLEBALL TOURNAMENT</small></div>`;
  const mobilePoster=poster?`<img src="${esc(poster)}" alt="Poster ${esc(t.name)}" loading="lazy" decoding="async">`:`<span class="pantry-mini-poster">THE PANTRY</span>`;
- const mobile=`<div class="pantry-mobile-event"><div class="pantry-mobile-event-top"><div class="pantry-mobile-event-image">${mobilePoster}</div><div class="pantry-mobile-event-summary"><span class="pantry-mobile-event-status">${status}</span><h3>${esc(t.name)}</h3><p>📅 ${esc(displayEventDate(t.start_date))}${t.start_time?' · '+esc(t.start_time.slice(0,5)):''}</p><small>${eventType(t)} · ${eventFormat(t)}</small></div></div><div class="pantry-mobile-event-buttons">${registrationUrl?`<a href="${esc(registrationUrl)}" class="pantry-mobile-register" target="_blank" rel="noopener noreferrer">ĐĂNG KÝ GIẢI ↗</a>`:''}<button class="secondary" data-info="${id}">Thông tin</button><button data-hub="${id}">${live?'Xem giải':'Chi tiết giải'} →</button></div></div>`;
- return `<article class="discovery-card ${live?'discovery-live':''}" data-enter-tournament="${id}" tabindex="0" role="link" aria-label="Vào giải ${esc(t.name)}">${mobile}<div class="discovery-poster">${visual}<span class="discovery-poster-status ${live?'live-status':''}">${status}</span></div><div class="discovery-card-body"><div class="discovery-card-top"><span class="pill">${eventType(t)} · ${eventFormat(t)}</span></div><h3>${esc(t.name)}</h3><p class="discovery-date">📆 ${esc(displayEventDate(t.start_date))}${t.start_time?' · '+esc(t.start_time.slice(0,5)):''}</p>${progress}${registrationUrl?`<a class="discovery-register" href="${esc(registrationUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Đăng ký giải ${esc(t.name)}">ĐĂNG KÝ GIẢI ↗</a>`:'' }<div class="discovery-actions">${live?`<button data-hub="${id}">XEM GIẢI →</button><button class="secondary" data-info="${id}">Thông tin giải</button>`:`<button class="secondary" data-info="${id}">Thông tin giải</button><button data-hub="${id}">Chi tiết giải →</button>`}</div></div></article>`;
+ const mobile=`<div class="pantry-mobile-event"><div class="pantry-mobile-event-top"><div class="pantry-mobile-event-image">${mobilePoster}</div><div class="pantry-mobile-event-summary"><span class="pantry-mobile-event-status">${status}</span><h3>${esc(t.name)}</h3><p>📅 ${esc(displayEventDate(t.start_date))}${t.start_time?' · '+esc(t.start_time.slice(0,5)):''}</p><small>${eventType(t)} · ${eventFormat(t)}</small></div></div><div class="pantry-mobile-event-buttons">${registrationUrl?`<a href="${esc(registrationUrl)}" class="pantry-mobile-register" ${registrationUrl.startsWith('/')?'':'target="_blank" rel="noopener noreferrer"'}>ĐĂNG KÝ GIẢI ↗</a>`:''}<button class="secondary" data-info="${id}">Thông tin</button><button data-hub="${id}">${live?'Xem giải':'Chi tiết giải'} →</button></div></div>`;
+ return `<article class="discovery-card ${live?'discovery-live':''}" data-enter-tournament="${id}" tabindex="0" role="link" aria-label="Vào giải ${esc(t.name)}">${mobile}<div class="discovery-poster">${visual}<span class="discovery-poster-status ${live?'live-status':''}">${status}</span></div><div class="discovery-card-body"><div class="discovery-card-top"><span class="pill">${eventType(t)} · ${eventFormat(t)}</span></div><h3>${esc(t.name)}</h3><p class="discovery-date">📆 ${esc(displayEventDate(t.start_date))}${t.start_time?' · '+esc(t.start_time.slice(0,5)):''}</p>${progress}${registrationUrl?`<a class="discovery-register" href="${esc(registrationUrl)}" ${registrationUrl.startsWith('/')?'':'target="_blank" rel="noopener noreferrer"'} aria-label="Đăng ký giải ${esc(t.name)}">ĐĂNG KÝ GIẢI ↗</a>`:'' }<div class="discovery-actions">${live?`<button data-hub="${id}">XEM GIẢI →</button><button class="secondary" data-info="${id}">Thông tin giải</button>`:`<button class="secondary" data-info="${id}">Thông tin giải</button><button data-hub="${id}">Chi tiết giải →</button>`}</div></div></article>`;
 }
 async function publicDashboard(selectedCategory=null){
  if(typeof history!=='undefined')history.replaceState(null,'',location.pathname);
@@ -121,11 +128,11 @@ async function publicDashboard(selectedCategory=null){
  const {data:t,error}=await supabase.from('tournaments').select('id,name,event_type,format,start_date,start_time').order('start_date');
  if(epoch!==renderEpoch)return;
  if(error){app.innerHTML=`<main class="wrap"><p>${esc(error.message)}</p><button id="retryDiscovery">Thử lại</button></main>`;document.querySelector('#retryDiscovery').onclick=()=>publicDashboard();return}
- const {data:posters,error:posterError}=await supabase.from('tournament_info').select('tournament_id,poster_path,registration_url').in('tournament_id',(t||[]).map(x=>x.id).length?(t||[]).map(x=>x.id):['00000000-0000-0000-0000-000000000000']);
+ const [{data:posters,error:posterError},openIds]=await Promise.all([supabase.from('tournament_info').select('tournament_id,poster_path,registration_url').in('tournament_id',(t||[]).map(x=>x.id).length?(t||[]).map(x=>x.id):['00000000-0000-0000-0000-000000000000']),openTournamentIds()]);
  if(epoch!==renderEpoch)return;
  if(posterError)console.warn('Tournament posters unavailable:',posterError.message);
  const posterMap=new Map((posters||[]).map(x=>[x.tournament_id,x]));
- (t||[]).forEach(x=>{const info=posterMap.get(x.id);x.poster_path=info?.poster_path||null;x.registration_url=info?.registration_url||null});
+ (t||[]).forEach(x=>{const info=posterMap.get(x.id);x.signupOpen=openIds.has(x.id);x.poster_path=info?.poster_path||null;x.registration_url=info?.registration_url||null});
  const today=vietnamToday(),all=t||[],live=all.filter(x=>eventCategory(x.start_date,today)==='live').sort((a,b)=>a.name.localeCompare(b.name,'vi')||a.id.localeCompare(b.id)),upcoming=all.filter(x=>eventCategory(x.start_date,today)==='upcoming').sort((a,b)=>eventDate(a.start_date).localeCompare(eventDate(b.start_date))||a.name.localeCompare(b.name,'vi')),completed=all.filter(x=>eventCategory(x.start_date,today)==='completed').sort((a,b)=>eventDate(b.start_date).localeCompare(eventDate(a.start_date))||a.name.localeCompare(b.name,'vi'));
  const category=selectedCategory==='completed'||selectedCategory==='upcoming'?selectedCategory:upcoming.length?'upcoming':'completed';
  const counts=Object.fromEntries(await Promise.all(live.map(async tournament=>{
@@ -147,7 +154,7 @@ async function publicDashboard(selectedCategory=null){
  document.querySelector('#adminLogin').onclick=login;
  document.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>publicDashboard(b.dataset.category));
  document.querySelectorAll('[data-hub]').forEach(b=>b.onclick=e=>{e.stopPropagation();publicTournament(b.dataset.hub)});
- document.querySelectorAll('.discovery-register').forEach(link=>link.onclick=e=>e.stopPropagation());
+ document.querySelectorAll('.discovery-register,.pantry-mobile-register').forEach(link=>link.onclick=e=>e.stopPropagation());
  document.querySelectorAll('[data-info]').forEach(b=>b.onclick=e=>{e.stopPropagation();publicTournamentInfo(b.dataset.info)});
  document.querySelectorAll('[data-enter-tournament]').forEach(card=>{card.onclick=()=>publicTournament(card.dataset.enterTournament);card.onkeydown=e=>{if(e.target===card&&(e.key==='Enter'||e.key===' ')){e.preventDefault();publicTournament(card.dataset.enterTournament)}}});
  discoveryTimer=setInterval(()=>{if(vietnamToday()!==today)publicDashboard(category)},60000);
@@ -158,16 +165,16 @@ const posterPathValid=(tid,path)=>typeof path==='string'&&new RegExp(`^${tid}/[0
 function posterUrl(tid,path){return posterPathValid(tid,path)?supabase.storage.from(posterBucket).getPublicUrl(path).data.publicUrl:null}
 async function publicTournamentInfo(tid){
  stopLive();const epoch=++renderEpoch;
- const [{data:t,error},{data:info}]=await Promise.all([
+ const [{data:t,error},{data:info},openIds]=await Promise.all([
   supabase.from('tournaments').select('id,name,event_type,format,start_date,start_time').eq('id',tid).single(),
-  supabase.from('tournament_info').select('content,prize_information,rules,poster_path,registration_url').eq('tournament_id',tid).maybeSingle()
+  supabase.from('tournament_info').select('content,prize_information,rules,poster_path,registration_url').eq('tournament_id',tid).maybeSingle(),openTournamentIds()
  ]);
  if(epoch!==renderEpoch)return;
  if(error||!t)return publicDashboard();
  if(typeof history!=='undefined')history.replaceState(null,'','?tournament='+encodeURIComponent(t.id)+'&view=info');
- const image=posterUrl(t.id,info?.poster_path),registrationUrl=registrationLink(info?.registration_url);
+ const image=posterUrl(t.id,info?.poster_path),registrationUrl=signupUrl(t.id,info?.registration_url,openIds.has(t.id));
  const section=(title,value)=>value?.trim()?`<section class="event-info-section"><h2>${title}</h2><p>${esc(value)}</p></section>`:'';
- app.innerHTML=`<header class="public-header public-home-header"><div class="pantry-header-brand">${pantryLogoMarkup('pantry-logo-public')}<span>Tournament</span></div><button class="ghost" id="infoBack">← Danh sách giải</button></header><main class="wrap event-info-page"><div class="event-info-hero">${image?`<div class="event-poster"><img src="${esc(image)}" alt="Poster ${esc(t.name)}" loading="eager"></div>`:''}<div class="event-info-identity"><small>${eventType(t)} · ${eventFormat(t)}</small><h1>${esc(t.name)}</h1><p>${esc(displayEventDate(t.start_date))}${t.start_time?' • '+esc(t.start_time.slice(0,5)):''}</p><div class="event-info-actions">${registrationUrl?`<a class="event-register" href="${esc(registrationUrl)}" target="_blank" rel="noopener noreferrer">ĐĂNG KÝ NGAY →</a>`:''}<button class="secondary" id="infoToHub">XEM CHI TIẾT THI ĐẤU →</button><button id="infoShare">CHIA SẺ GIẢI</button><span id="infoShareFeedback" role="status" aria-live="polite"></span></div></div></div>${section('THÔNG TIN GIẢI',info?.content)}${section('GIẢI THƯỞNG',info?.prize_information)}${section('QUY ĐỊNH',info?.rules)}</main>`;
+ app.innerHTML=`<header class="public-header public-home-header"><div class="pantry-header-brand">${pantryLogoMarkup('pantry-logo-public')}<span>Tournament</span></div><button class="ghost" id="infoBack">← Danh sách giải</button></header><main class="wrap event-info-page"><div class="event-info-hero">${image?`<div class="event-poster"><img src="${esc(image)}" alt="Poster ${esc(t.name)}" loading="eager"></div>`:''}<div class="event-info-identity"><small>${eventType(t)} · ${eventFormat(t)}</small><h1>${esc(t.name)}</h1><p>${esc(displayEventDate(t.start_date))}${t.start_time?' • '+esc(t.start_time.slice(0,5)):''}</p><div class="event-info-actions">${registrationUrl?`<a class="event-register" href="${esc(registrationUrl)}" ${registrationUrl.startsWith('/')?'':'target="_blank" rel="noopener noreferrer"'}>ĐĂNG KÝ NGAY →</a>`:''}<button class="secondary" id="infoToHub">XEM CHI TIẾT THI ĐẤU →</button><button id="infoShare">CHIA SẺ GIẢI</button><span id="infoShareFeedback" role="status" aria-live="polite"></span></div></div></div>${section('THÔNG TIN GIẢI',info?.content)}${section('GIẢI THƯỞNG',info?.prize_information)}${section('QUY ĐỊNH',info?.rules)}</main>`;
  const poster=app.querySelector('.event-poster img');if(poster)poster.onerror=()=>poster.parentElement.remove();
  document.querySelector('#infoBack').onclick=()=>publicDashboard();document.querySelector('#infoToHub').onclick=()=>publicTournament(tid);
  document.querySelector('#infoShare').onclick=async()=>{const feedback=document.querySelector('#infoShareFeedback');try{feedback.textContent=await shareTournament(t.id,t.name)}catch{feedback.textContent='Không thể chia sẻ liên kết. Vui lòng thử lại.'}};

@@ -78,11 +78,18 @@ export function bindAthleteRegistration(db,onProfileApproved) {
       const [openList,cards]=await Promise.all([call(db,'pantry_open_registrations'),catalog(db)]);
       if(opening!==turn||!dialog.open)return;
       rows=cards;
-      events=openList;
+      const target=location.hash==='#join'?new URLSearchParams(location.search).get('registerFor'):null;
+      events=target?openList.filter(r=>r.tournament_id===target):openList;
       for(const [id,item] of new Map(events.map(item=>[item.tournament_id,item])))
         tournament.add(new Option([item.tournament,item.date].filter(Boolean).join(' · '),id));
       tournament.disabled=!events.length;
-      status.textContent=events.length?'':'Hiện chưa có giải mở đăng ký.';
+      status.textContent=events.length?'':target?'Giải này hiện không mở đăng ký.':'Hiện chưa có giải mở đăng ký.';
+      if(target&&events.length){
+        tournament.value=target;
+        updateEvents();
+        if(events.length===1){event.value=events[0].event_id;void choose()}
+        else event.focus();
+      }
     }catch(e){if(opening===turn)status.textContent=e.message}
   }
   form.onsubmit=async e=>{
@@ -97,7 +104,7 @@ export function bindAthleteRegistration(db,onProfileApproved) {
     if(turn!==opening)return;
     sending=form.inert=false;
     status.textContent=error?.message??(full(rules)?'Đã gửi đơn chờ suất. Admin sẽ duyệt khi có chỗ.':'Đã gửi đăng ký. Chờ admin duyệt.');
-    if(!error){form.reset();updateEvents()}
+    if(!error){form.reset();if(location.hash==='#join'&&events.length)tournament.value=events[0].tournament_id;updateEvents()}
     update();
   };
 
