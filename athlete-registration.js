@@ -21,6 +21,32 @@ export function bindAthleteRegistration(db,onProfileApproved) {
   const status=get('eventRegistrationMessage'),send=form.querySelector('[type=submit]');
   const summary=get('registrationLimits'), slots=[get('slotOne'),get('slotTwo')];
   const search=get('pairSearch'), list=get('pairList'), finder=get('pairFinder');
+  const viewer=get('avatarPreview'), large=viewer.querySelector('img');
+  viewer.querySelector('button').onclick=()=>viewer.close();
+  viewer.onclick=e=>{if(e.target===viewer)viewer.close()};
+  viewer.onclose=()=>large.removeAttribute('src');
+  function enablePhoto(button,row){
+    const img=button.querySelector('img');
+    if(!img)return;
+    const label='Xem ảnh lớn của '+row.display_name;
+    img.title=label;
+    const openPhoto=e=>{
+      e.stopPropagation();
+      e.preventDefault();
+      get('avatarCaption').textContent=row.display_name;
+      large.alt=row.display_name;
+      large.src=img.currentSrc||img.src;
+      viewer.showModal();
+    };
+    img.onclick=openPhoto;
+    button.setAttribute('aria-keyshortcuts','Shift+Enter');
+    button.onkeydown=e=>{if(e.shiftKey&&e.key==='Enter')openPhoto(e)};
+    img.onerror=()=>{
+      img.remove();
+      button.onkeydown=null;
+      button.removeAttribute('aria-keyshortcuts');
+    };
+  }
   const pair=[null,null];
   let events=[],rows=[],rules,opening=0,changing=0,sending=false,index=0;
   let busy=new Set(),loading=false,solo=false;
@@ -39,8 +65,9 @@ export function bindAthleteRegistration(db,onProfileApproved) {
         '<span class="slot-label">'+title+'</span>'+(p?'<strong>'+esc(p.display_name)+'</strong><small>'+esc(p.code)+'</small>'+
         (score?'<b>'+fmt(value)+'</b>':'<small>Doubles '+fmt(p.doubles)+'<br>Mixed '+fmt(p.mixed)+'</small>')+
         (busy.has(p.ph_id)?'<em>Đã đăng ký · Chọn lại</em>':'<span class="slot-edit">Đổi</span>'):'');
-      const img=btn.querySelector('img');
-      if(img)img.onerror=()=>img.remove();
+      btn.onkeydown=null;
+      btn.removeAttribute('aria-keyshortcuts');
+      enablePhoto(btn,p);
     });
     const total=get('pairTotal');
     total.className=score?'pt-tag '+score.flag:'muted';
@@ -67,6 +94,7 @@ export function bindAthleteRegistration(db,onProfileApproved) {
       b.innerHTML=person(row,s?s.b:row.doubles)+'<small>'+(s?
         [s.type,'Tổng '+fmt(s.total),rules?s.label:''].filter(Boolean).join(' · '):
         'Doubles '+fmt(row.doubles)+' · Mixed '+fmt(row.mixed))+'</small>';
+      enablePhoto(b,row);
       b.onclick=()=>{
         pair[index]=row;
         finder.close();

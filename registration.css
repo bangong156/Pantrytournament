@@ -60,3 +60,10 @@
 #pairList .pt-person{margin:0}
 #pairList button>small{display:block;margin-left:52px;font-weight:500}
 #removeSlot{margin-top:10px}
+
+#pairSlots img,#pairList img{cursor:zoom-in}
+#avatarPreview{padding:0;border:0;border-radius:18px;background:#fffef8;color:#26391c;width:min(92vw,680px);max-height:94dvh}
+#avatarPreview::backdrop{background:rgba(12,21,10,.85)}
+#avatarPreview>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;overflow-wrap:anywhere}
+#avatarPreview button{flex:none;padding:10px 14px}
+#avatarPreview img{display:block;width:100%;height:auto;max-height:74dvh;object-fit:contain;background:#172211}
