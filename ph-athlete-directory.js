@@ -543,5 +543,18 @@ export function createPhAthleteDirectory(db, section, openRegistration, onMerged
   retry.onclick = () => void load();
   dialog.querySelector('#phClose').onclick = () => dialog.close();
   dialog.addEventListener('close', () => { selected = null; });
-  return {load, refresh: () => { loaded = false; return load(); }};
+  async function openForAppeal(appeal, isCurrent) {
+    const {data,error}=await db.from(table).select(columns).eq('ph_id',appeal.athlete_id).is('removed_at',null).maybeSingle();
+    if (!isCurrent() || dialog.open) return;
+    if (error) throw error;
+    if (!data) return false;
+    const athlete=athletes.find(row=>row.ph_id===data.ph_id) ?? {code:appeal.code};
+    Object.assign(athlete,data);
+    // The directory section is hidden while the admin inbox is active.
+    document.body.append(dialog);
+    dialog.addEventListener('close',()=>section.append(dialog),{once:true});
+    await openDetail(athlete);
+    return true;
+  }
+  return {load, openForAppeal, refresh: () => { loaded = false; return load(); }};
 }

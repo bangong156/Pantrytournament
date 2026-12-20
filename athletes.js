@@ -189,7 +189,7 @@ function clearInbox(){
  $('appealTab').setAttribute('aria-pressed','false');
 }
 db.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT')clearInbox()});
-async function showInbox(offset=0){
+async function showInbox(offset=0,hidden=false){
  const turn=++inboxTurn, root=$('appealInbox');
  for(const id of ['adminReviewPanel','adminProfilesPanel'])$(id).classList.add('hidden');
  for(const id of ['adminReviewTab','adminProfilesTab','appealTab']){
@@ -198,16 +198,47 @@ async function showInbox(offset=0){
  }
  root.classList.remove('hidden');
  root.textContent='Đang tải khiếu nại…';
- const {data,error}=await db.rpc('pantry_rating_inbox',{p_offset:offset});
+ const {data,error}=await db.rpc('pantry_rating_page',{p_offset:offset,p_hidden:hidden});
  if(turn!==inboxTurn)return;
  if(error){root.textContent='Không thể tải khiếu nại. Chỉ admin chính được xem.';return}
- root.innerHTML='<h3>Khiếu nại điểm</h3>'+(data.slice(0,20).map(a=>
+ if(offset && !data.length)return showInbox(offset-20,hidden);
+ root.innerHTML='<h3>'+(hidden?'Khiếu nại đã ẩn':'Khiếu nại điểm')+'</h3>'+
+  '<button type="button" class="secondary">'+(hidden?'Quay lại khiếu nại':'Xem khiếu nại đã ẩn')+'</button>'+(data.slice(0,20).map(a=>
   '<article class="pt-review"><b>'+esc(a.athlete_name)+' · '+esc(a.code)+'</b><small>Doubles '+fmt(a.doubles)+' · Mixed '+fmt(a.mixed)+' · '+esc(new Date(a.created_at).toLocaleString('vi-VN'))+'</small><p>Người gửi · '+esc(a.reporter)+' · '+esc(a.phone)+'</p><div class="appeal-reason">'+esc(a.reason)+'</div></article>'
  ).join('')||'<p>Chưa có khiếu nại.</p>');
+ root.querySelector('button').onclick=()=>showInbox(0,!hidden);
+ root.querySelectorAll('article').forEach((card,index)=>{
+  const appeal=data[index], actions=document.createElement('div'), status=document.createElement('div');
+  actions.className='tabs';
+  status.setAttribute('role','status');
+  const process=document.createElement('button'), toggle=document.createElement('button');
+  process.type=toggle.type='button';
+  process.textContent='Xử lý khiếu nại';
+  toggle.textContent=hidden?'Khôi phục':'Ẩn khiếu nại';
+  toggle.className='secondary';
+  actions.append(process,toggle);
+  card.append(actions,status);
+  const current=()=>turn===inboxTurn && card.isConnected;
+  async function run(action){
+   process.disabled=toggle.disabled=true;
+   status.textContent='';
+   try{await action()}
+   catch{status.textContent='Thao tác chưa thành công. Vui lòng thử lại.'}
+   finally{process.disabled=toggle.disabled=false}
+  }
+  process.onclick=()=>run(async()=>{
+   if(await phDirectory.openForAppeal(appeal,current)===false)status.textContent='Hồ sơ này không còn trên bảng điểm.';
+  });
+  toggle.onclick=()=>run(async()=>{
+   const {error}=await db.rpc('pantry_set_rating_hidden',{p_id:appeal.id,p_hidden:!hidden});
+   if(error)throw error;
+   if(current())await showInbox(offset,hidden);
+  });
+ });
  for(const [label,next] of [['Trang trước',offset-20],['Trang sau',offset+20]]){
   if(next<0||(next>offset&&data.length<=20))continue;
   const b=document.createElement('button');
-  b.textContent=label;b.onclick=()=>showInbox(next);root.append(b);
+  b.textContent=label;b.onclick=()=>showInbox(next,hidden);root.append(b);
  }
 }
 $('appealTab').onclick=()=>showInbox();
