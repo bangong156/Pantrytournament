@@ -42,7 +42,7 @@ test('registration limits, approvals, swap, withdrawal and reentry', async () =>
       insert into pantry_ph_athletes(ph_id,display_name,directory_gender,source_rank,doubles_1,mixed_1)
         select gen_random_uuid(),'Player '||i,case when i%2=1 then 'male' else 'female' end,i,3,2.7 from generate_series(1,6)i;
     `);
-    for(const file of ['20261219155934_resolve_duplicate_roster_names_on_approval','20261219170721_registration_workflow'])
+    for(const file of ['20261219155934_resolve_duplicate_roster_names_on_approval','20261219170721_registration_workflow','20261220002000_pair_tolerance'])
       await db.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
     const one=async(sql,...args)=>(await db.query('select '+sql+' as result',args)).rows[0].result;
     await db.exec('set role anon');
@@ -56,6 +56,10 @@ test('registration limits, approvals, swap, withdrawal and reentry', async () =>
     await assert.rejects(limits(),/admin chính/);
     await db.exec("set test.admin='yes'");
     await limits();
+    assert.equal((await one('pantry_registration_info($1)',event)).rules.mixedAllowance,.1);
+    const settings=await one('pantry_set_pair_limits($1,5.4,.1,.2,1,false)',event);
+    assert.equal(settings.mixedAllowance,.2);
+    assert.equal(settings.allowance,.1);
     await db.exec("reset role");
     const enterPair=async(x,y)=>(await db.query("insert into pantry_event_requests(directory_id,partner_directory_id,event_id,contact) values($1,$2,$3,'0912345678') returning id",[x,y,event])).rows[0].id;
     const id=await enterPair(a,b);
@@ -70,6 +74,7 @@ test('registration limits, approvals, swap, withdrawal and reentry', async () =>
     assert.equal(await one('(select count(*)::integer from teams)'),1);
     const [row]=(await board('approved')).events;
     assert.equal(row.paid,true);
+    assert.equal(row.approval_rating.allowance,.2);
     assert.equal(row.approval_rating.total,5.4);
     await assert.rejects(act(id,'swap',{previous:b,partner:c}),/khả dụng/);
     await act(id,'swap',{previous:b,partner:e});
@@ -119,5 +124,20 @@ test('pair columns, caps to the thousandth and eligible partners',()=>{
  for(const q of ['','bi','PT-0002','binh']){
    assert.equal(options([first,second],first,q,rules,new Set()).length,1);
    assert.equal(options([first,second],first,q,rules,new Set(['b'])).length,0);
+ }
+});
+
+test('Doubles and Mixed use independent inclusive tolerances for both First Step events',()=>{
+ for(const ceiling of [5.4,6.5]){
+  const rules={ceiling,allowance:.1,mixedAllowance:.2};
+  for(const gender of ['male','female']){
+   const first={directory_gender:gender,doubles:3,mixed:3};
+   for(const other of ['male','female']){
+    const limit=ceiling-3+(other===gender ? .1 : .2);
+    const check=n=>scorePair(first,{directory_gender:other,doubles:n,mixed:n},rules).flag;
+    assert.equal(check(limit),'near');
+    assert.equal(check(limit+.001),'over');
+   }
+  }
  }
 });

@@ -11,7 +11,7 @@ export const duplicate = (rows,str,id) => key(str) && rows.find(r=>r.ph_id!==id 
 export const capacity = r => [
   r.locked ? 'Đã khóa' : r.closed ? 'Đã đóng đăng ký' : full(r) ? 'Đủ đội · Nhận đơn chờ' : 'Mở đăng ký',
   r.used + (r.slots == null ? '' : '/'+r.slots)+' đội',
-  r.ceiling == null ? 'Không giới hạn điểm' : 'Trần '+fmt(r.ceiling)+' · Du di '+fmt(r.allowance)
+  r.ceiling == null ? 'Không giới hạn điểm' : 'Trần '+fmt(r.ceiling)+' · Dung sai Doubles +'+fmt(r.allowance)+' · Mixed +'+fmt(r.mixedAllowance??r.allowance)
 ].join(' · ');
 
 export function scorePair(first,second,rules={}) {
@@ -20,8 +20,9 @@ export function scorePair(first,second,rules={}) {
   const a = type && first[type], b = type && second[type];
   const total = a == null || b == null ? null : (milli(a)+milli(b))/1000;
   const diff = total == null || rules.ceiling == null ? null : milli(total)-milli(rules.ceiling);
-  const flag = total == null ? 'unknown' : diff == null || diff<=0 ? 'ok' : diff<=milli(rules.allowance||0) ? 'near' : 'over';
-  const label = {unknown:'Thiếu điểm hoặc giới tính',ok:diff==null?'Chưa đặt trần':'Đúng trình',near:'Trong mức du di',over:'Vượt mức cho phép'}[flag];
+  const tolerance = type==='mixed' ? rules.mixedAllowance??rules.allowance : rules.allowance;
+  const flag = total == null ? 'unknown' : diff == null || diff<=0 ? 'ok' : diff<=milli(tolerance||0) ? 'near' : 'over';
+  const label = {unknown:'Thiếu điểm hoặc giới tính',ok:diff==null?'Chưa đặt trần':'Đúng trình',near:'Trong dung sai',over:'Vượt mức cho phép'}[flag];
   return {a,b,total,flag,type:type==='mixed'?'Mixed':type?'Doubles':'',label:label+(diff>0?' (+'+fmt(diff/1000)+')':'')};
 }
 export function options(rows,first,text,rules,busy) {
@@ -90,7 +91,8 @@ export async function mountLimits(root,db,eventId) {
   if(error||!data?.rules){box.innerHTML='<summary>Không tải được điều lệ đăng ký</summary>';return}
   box.innerHTML=`<summary></summary><form>
     <label>Trần điểm cặp<input name="ceiling" type="number" min="0" max="20" step="0.001" placeholder="Không giới hạn"></label>
-    <label>Du di<input name="allowance" type="number" min="0" max="20" step="0.001" required></label>
+    <label>Dung sai Mixed<input name="mixedAllowance" type="number" min="0" max="20" step="0.001" required></label>
+    <label>Dung sai Doubles<input name="allowance" type="number" min="0" max="20" step="0.001" required></label>
     <label>Số đội tối đa<input name="slots" type="number" min="1" max="10000" placeholder="Theo nội dung"></label>
     <label><input type="checkbox" name="closed"> Đóng đăng ký sớm</label>
     <button>Lưu điều lệ</button><span role="status"></span></form>
@@ -100,6 +102,7 @@ export async function mountLimits(root,db,eventId) {
     box.querySelector('summary').textContent='Điều lệ đăng ký · '+capacity(r);
     fields.ceiling.value=r.ceiling??'';
     fields.allowance.value=r.allowance;
+    fields.mixedAllowance.value=r.mixedAllowance??r.allowance;
     fields.slots.value=r.overrideSlots??'';
     fields.slots.placeholder=r.slots??'Theo nội dung';
     fields.closed.checked=r.closed;
@@ -109,8 +112,8 @@ export async function mountLimits(root,db,eventId) {
     e.preventDefault();
     const btn=form.querySelector('button');
     btn.disabled=true;
-    const {data,error}=await db.rpc('pantry_set_limits',{p_event:eventId,p_ceiling:fields.ceiling.value||null,
-      p_allowance:fields.allowance.value,p_slots:fields.slots.value||null,p_closed:fields.closed.checked});
+    const {data,error}=await db.rpc('pantry_set_pair_limits',{p_event:eventId,p_ceiling:fields.ceiling.value||null,
+      p_allowance:fields.allowance.value,p_mixed:fields.mixedAllowance.value,p_slots:fields.slots.value||null,p_closed:fields.closed.checked});
     btn.disabled=false;
     msg.textContent=error?.message??'Đã lưu';
     if(!error)fill(data);

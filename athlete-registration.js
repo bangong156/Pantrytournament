@@ -161,7 +161,7 @@ export function bindAthleteRegistration(db,onProfileApproved) {
         (state==='waiting'?'<b>Chờ suất #'+Number(entry.position)+'</b>':'')+
         preview(first,partner,r)+(!partner&&entry.format==='doubles'?'<small>Chưa có partner · Chưa tạo đội</small>':'')+
         '<small>'+esc(entry.contact)+' · '+(entry.paid?'Đã đóng phí':'Chưa đóng phí')+'</small>'+
-        (snap?'<details><summary>Khi duyệt · '+fmt(snap.total)+'</summary>'+esc(snap.name1)+' '+fmt(snap.a)+' + '+esc(snap.name2)+' '+fmt(snap.b)+' · '+esc(snap.type)+' · Trần '+fmt(snap.ceiling)+' · Du di '+fmt(snap.allowance)+'</details>':'');
+        (snap?'<details><summary>Khi duyệt · '+fmt(snap.total)+'</summary>'+esc(snap.name1)+' '+fmt(snap.a)+' + '+esc(snap.name2)+' '+fmt(snap.b)+' · '+esc(snap.type)+' · Trần '+fmt(snap.ceiling)+' · Dung sai '+fmt(snap.allowance)+'</details>':'');
       if(active) {
         if(pending&&r.locked)box.insertAdjacentHTML('beforeend','<small>Đã khóa duyệt vì nội dung đã chia bảng, lên lịch hoặc bắt đầu.</small>');
         if(pending&&!r.locked&&!full(r))button(warning?'Duyệt ngoại lệ':partner?'Duyệt & thêm đội':'Duyệt',()=>{
