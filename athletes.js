@@ -34,13 +34,7 @@ function tab(type){
 $('tabPh').onclick=()=>{location.hash='list';tab('ph')};
 $('tabList').onclick=()=>{location.hash='registered';tab('list')};
 $('tabRegister').onclick=()=>{location.hash='register';tab('register')};
-$('tabEventRegistration').onclick=()=>{
- location.hash='list';
- tab('ph');
- $('directoryRegistrationHint').classList.remove('hidden');
- $('phSearch').focus();
- $('phSearch').scrollIntoView({block:'nearest'});
-};
+$('tabEventRegistration').onclick=()=>registration.open();
 async function load(){
  const request=++listRead;
  const {data,error}=await db.rpc('pantry_athlete_public_list');
@@ -305,20 +299,12 @@ async function showRecord(id){
  $('profileSection').scrollIntoView({block:'start'});
 }
 function routeRecord(){
- if(location.hash!=='#join')$('directoryRegistrationHint').textContent='Tìm tên của bạn rồi mở hồ sơ để đăng ký giải.';
  if(location.hash==='#join'){
   tab('ph');
-  const hint=$('directoryRegistrationHint');
-  hint.textContent='Tìm và chọn tên của bạn để đăng ký giải.';
-  hint.classList.remove('hidden');
-  $('phSearch').focus();
-  $('phSearch').scrollIntoView({block:'center'});
-  const target=new URLSearchParams(location.search).get('registerFor');
-  db.rpc('pantry_open_registrations').then(({data,error})=>{
-   if(location.hash!=='#join'||error)return;
-   const row=data?.find(r=>r.tournament_id===target);
-   hint.textContent=row?'Đăng ký '+row.tournament+' · Tìm và chọn tên của bạn.':'Giải này hiện không mở đăng ký.';
-  });
+  void registration.open();
+  $('eventRegistrationDialog').addEventListener('close',()=>{
+   if(location.hash==='#join')history.replaceState(null,'',location.pathname+'#list');
+  },{once:true});
  }else if(location.hash.startsWith('#player/'))void showRecord(location.hash.slice(8));
  else if(location.hash.startsWith('#review/')){
    $('registrationReviewFilter').value='approved';

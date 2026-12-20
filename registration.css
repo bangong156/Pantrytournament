@@ -20,17 +20,43 @@
 .pt-tag.near{background:#fff0c5;color:#765000}
 .pt-tag.over{background:#ffe4dc;color:#922916}
 .pt-options{max-height:260px;overflow:auto}
-.pt-options button,#eventRegistrationDialog #registrationPartnerResults button{display:block;width:100%;padding:5px 10px;background:white;color:#233716}
-#eventRegistrationDialog #registrationPartnerSelected{display:block}
-#eventRegistrationDialog #registrationPartnerSelected[hidden]{display:none}
+.pt-options button{display:block;width:100%;padding:5px 10px;background:white;color:#233716}
 #registrationLimits{font-size:14px;font-weight:650}
 #registrationLimits:empty{display:none}
-#registrationPartnerResults button:hover,.pt-options button:hover{outline:2px solid #718658;outline-offset:-2px}
+.pt-options button:hover{outline:2px solid #718658;outline-offset:-2px}
 .pt-review [data-chosen]{margin-bottom:10px}
 #profileContent{overflow-wrap:anywhere}
 
-#registrationPartnerHint[hidden]{display:none}
 .pt-review input{min-width:0}
 .pt-review .fields{grid-template-columns:repeat(2,minmax(0,1fr))}
 #registrationReviewMessage{font-weight:600}
 .pt-limits label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px}
+
+#eventRegistrationDialog,#pairFinder{width:min(530px,calc(100% - 20px));padding:clamp(14px,4vw,24px);color:#24351c;background:#fffef8;border:1px solid #d8decf;border-radius:20px;max-height:94dvh;overflow:auto}
+#pairFinder::backdrop{background:#1825109c}
+#closeFinder,#eventRegistrationClose{float:right;padding:8px 13px}
+#eventRegistrationTitle,#finderTitle{margin:2px 0 18px;font-size:22px}
+#pairSlots{display:flex;gap:10px;clear:both}
+#pairSlots button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:16px 5px;border:1px dashed #98ad82;border-radius:16px;background:#f1f5e9;color:#304628;overflow-wrap:anywhere;font-size:14px}
+#pairSlots [hidden],#pairFinder[hidden]{display:none}
+#pairSlots button.filled{background:#fff;border-style:solid;border-color:#dbe2d1}
+#pairSlots button:hover,#pairList button:hover{background:#e8f0df}
+.slot-face{position:relative;display:grid;place-items:center;border-radius:50%;width:clamp(68px,19vw,90px);aspect-ratio:1;background:#344b29;color:#fff;font:300 50px/1 system-ui;overflow:hidden}
+.slot-face img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.filled .slot-face{font-size:30px}
+.filled .slot-label,#pairSlots small{font-size:12px;color:#617058;font-weight:500}
+#pairSlots strong{font-size:16px;max-width:100%}
+#pairSlots b{font-size:19px;font-variant-numeric:tabular-nums}
+#pairSlots em{color:#952b18;font-style:normal}
+.slot-edit{font-size:12px;text-decoration:underline}
+#pairTotal{margin:10px 0 14px;text-align:center;font-size:14px;justify-content:center}
+#eventRegistrationForm select,#eventRegistrationForm input,#pairSearch{font-size:16px;margin-top:5px}
+#eventRegistrationForm button[type=submit]{width:100%}
+#eventRegistrationMessage:empty{margin:12px 0}
+#registrationLimits{line-height:1.5;color:#526247;font-size:13px}
+#finderHint{display:block;margin:10px 0;color:#58694e}
+#pairList{max-height:50dvh;overflow:auto;overscroll-behavior:contain}
+#pairList button{display:block;text-align:left;background:#fff;color:#304628;width:100%;padding:8px 10px;border-bottom:1px solid #e1e6dc;border-radius:0}
+#pairList .pt-person{margin:0}
+#pairList button>small{display:block;margin-left:52px;font-weight:500}
+#removeSlot{margin-top:10px}

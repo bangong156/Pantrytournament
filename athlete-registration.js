@@ -1,4 +1,4 @@
-import {key,esc,fmt,full,capacity,person,preview,scorePair,duplicate,picker,matches} from './registration-tools.js';
+import {key,esc,fmt,full,capacity,person,preview,scorePair,duplicate,picker,matches,options} from './registration-tools.js';
 
 const get = id => document.getElementById(id);
 export const partnerSearchKey=key;
@@ -19,37 +19,96 @@ export function bindAthleteRegistration(db,onProfileApproved) {
   const dialog=get('eventRegistrationDialog'),form=get('eventRegistrationForm');
   const tournament=get('registrationTournament'),event=get('registrationEvent');
   const status=get('eventRegistrationMessage'),send=form.querySelector('[type=submit]');
-  const zone=form.querySelector('.registration-partner'), summary=get('registrationLimits');
-  let selected,events=[],rows=[],partner,rules,opening=0,changing=0,sending=false;
-  function update() {
-    send.disabled=sending||!rules||(!zone.hidden&&!partner&&Boolean(get('registrationPartnerSearch').value.trim()));
-    send.textContent=full(rules)?'Vào danh sách chờ':'Gửi đăng ký';
+  const summary=get('registrationLimits'), slots=[get('slotOne'),get('slotTwo')];
+  const search=get('pairSearch'), list=get('pairList'), finder=get('pairFinder');
+  const pair=[null,null];
+  let events=[],rows=[],rules,opening=0,changing=0,sending=false,index=0;
+  let busy=new Set(),loading=false,solo=false;
+  const conflict=()=>pair.some(p=>p&&busy.has(p.ph_id));
+  function update(){
+    const score=pair.every(Boolean)?scorePair(...pair,rules||{}):null;
+    slots.forEach((btn,i)=>{
+      const p=pair[i], title='Vận động viên '+(i+1);
+      const value=i?score?.b:score?.a;
+      btn.hidden=i===1&&solo;
+      btn.classList.toggle('filled',Boolean(p));
+      btn.disabled=sending;
+      btn.setAttribute('aria-label',p?'Đổi '+title+' · '+p.display_name:'Chọn '+title);
+      const photo=p?.avatar_url?.startsWith('https://')?'<img src="'+esc(p.avatar_url)+'" alt="" referrerpolicy="no-referrer">':'';
+      btn.innerHTML='<span class="slot-face">'+(p?esc(p.display_name.trim().split(/\s+/).pop()[0]||''):'+')+photo+'</span>'+
+        '<span class="slot-label">'+title+'</span>'+(p?'<strong>'+esc(p.display_name)+'</strong><small>'+esc(p.code)+'</small>'+
+        (score?'<b>'+fmt(value)+'</b>':'<small>Doubles '+fmt(p.doubles)+'<br>Mixed '+fmt(p.mixed)+'</small>')+
+        (busy.has(p.ph_id)?'<em>Đã đăng ký · Chọn lại</em>':'<span class="slot-edit">Đổi</span>'):'');
+      const img=btn.querySelector('img');
+      if(img)img.onerror=()=>img.remove();
+    });
+    const total=get('pairTotal');
+    total.className=score?'pt-tag '+score.flag:'muted';
+    total.textContent=score?[(score.type||'Cặp')+' · Tổng '+fmt(score.total),rules||score.total==null?score.label:''].filter(Boolean).join(' · '):
+      solo?'Chọn VĐV để đăng ký.':pair[0]?'Có thể gửi đơn cá nhân nếu bạn chưa có partner.':'Bấm dấu + để tìm và chọn VĐV.';
+    send.disabled=sending||!rules||!pair[0]||conflict();
+    send.textContent=full(rules)?'Vào danh sách chờ':pair[0]&&!pair[1]&&!solo?'Gửi đơn cá nhân':'Gửi đăng ký';
   }
-  zone.addEventListener('input',update);
-  async function choose() {
+  function draw(){
+    const other=pair[1-index], q=key(search.value);
+    const available=rows.filter(p=>p.ph_id!==other?.ph_id&&!busy.has(p.ph_id));
+    const suggested=other&&!q&&rules?.ceiling!=null;
+    const picks=suggested?options(available,other,'',rules,busy).map(x=>x.row):[];
+    const found=q?available.filter(p=>matches(p,q)):available;
+    const shown=picks.length?picks:found.slice(0,40);
+    get('finderHint').textContent=loading?'Đang tải danh sách…':!shown.length?'Không tìm thấy VĐV còn trống.':
+      picks.length?'Gợi ý gần trần điểm · Gõ tên để tìm thêm':suggested?'Chưa có gợi ý trong dung sai. Bạn vẫn có thể tìm theo tên.':
+      found.length>40?'Hiển thị 40 trong '+found.length+' VĐV · Gõ thêm để thu hẹp danh sách.':'Chọn một VĐV trong danh sách.';
+    list.replaceChildren();
+    for(const row of shown){
+      const b=document.createElement('button');
+      b.type='button';
+      const s=other?scorePair(other,row,rules||{}):null;
+      b.innerHTML=person(row,s?s.b:row.doubles)+'<small>'+(s?
+        [s.type,'Tổng '+fmt(s.total),rules?s.label:''].filter(Boolean).join(' · '):
+        'Doubles '+fmt(row.doubles)+' · Mixed '+fmt(row.mixed))+'</small>';
+      b.onclick=()=>{
+        pair[index]=row;
+        finder.close();
+        update();
+        slots[index].focus();
+      };
+      list.append(b);
+    }
+    list.scrollTop=0;
+  }
+  slots.forEach((btn,i)=>btn.onclick=()=>{
+    index=i;
+    get('finderTitle').textContent='Vận động viên '+(i+1);
+    search.value='';
+    get('removeSlot').hidden=!pair[i];
+    draw();
+    finder.showModal();
+    search.focus();
+  });
+  search.oninput=draw;
+  get('closeFinder').onclick=()=>finder.close();
+  get('removeSlot').onclick=()=>{pair[index]=null;finder.close();update()};
+  async function choose(){
     const turn=++changing;
-    partner=rules=null;
-    zone.hidden=true;
+    busy=new Set();
+    rules=null;
+    solo=Boolean(event.value)&&events.find(r=>r.event_id===event.value)?.format!=='doubles';
+    if(solo)pair[1]=null;
     summary.textContent='';
     update();
     if(!event.value)return;
     status.textContent='Đang kiểm tra suất đăng ký…';
-    try {
+    try{
       const info=await call(db,'pantry_registration_info',{p_event:event.value});
       if(turn!==changing)return;
-      const busy=new Set(info.busy);
+      busy=new Set(info.busy);
       summary.textContent=capacity(info.rules);
       if(info.rules.locked||info.rules.closed||!info.rules.openDate)throw Error('Nội dung đã đóng đăng ký.');
-      if(busy.has(selected.id))throw Error('Bạn đã có đơn hoặc có tên trong một đội ở nội dung này.');
       rules=info.rules;
       status.textContent='';
-      if(events.find(r=>r.event_id===event.value).format==='doubles') {
-        zone.hidden=false;
-        const first=rows.find(r=>r.ph_id===selected.id)??{ph_id:selected.id,display_name:selected.name,directory_gender:selected.gender};
-        picker(zone,rows,first,rules,busy,value=>{partner=value;update()});
-      }
-      update();
     }catch(e){if(turn===changing)status.textContent=e.message}
+    if(turn===changing){update();if(finder.open)draw()}
   }
   function updateEvents() {
     event.replaceChildren(new Option('Chọn nội dung',''));
@@ -63,12 +122,15 @@ export function bindAthleteRegistration(db,onProfileApproved) {
   get('eventRegistrationClose').onclick=()=>dialog.close();
   async function open(athlete) {
     const turn=++opening;
-    selected=athlete;
+    pair[0]=athlete?{ph_id:athlete.id,display_name:athlete.name,directory_gender:athlete.gender,legacy:!athlete.directory}:null;
+    pair[1]=null;
+    rows=[];
+    loading=true;
     events=[];
     form.reset();
     sending=false;
     form.inert=false;
-    get('eventRegistrationAthlete').textContent=athlete.name;
+
     tournament.replaceChildren(new Option('Chọn giải',''));
     tournament.disabled=true;
     updateEvents();
@@ -78,33 +140,37 @@ export function bindAthleteRegistration(db,onProfileApproved) {
       const [openList,cards]=await Promise.all([call(db,'pantry_open_registrations'),catalog(db)]);
       if(opening!==turn||!dialog.open)return;
       rows=cards;
+      loading=false;
+      if(pair[0])pair[0]=cards.find(p=>p.ph_id===pair[0].ph_id)??pair[0];
+      update();
+      if(finder.open)draw();
       const target=location.hash==='#join'?new URLSearchParams(location.search).get('registerFor'):null;
       events=target?openList.filter(r=>r.tournament_id===target):openList;
       for(const [id,item] of new Map(events.map(item=>[item.tournament_id,item])))
         tournament.add(new Option([item.tournament,item.date].filter(Boolean).join(' · '),id));
       tournament.disabled=!events.length;
       status.textContent=events.length?'':target?'Giải này hiện không mở đăng ký.':'Hiện chưa có giải mở đăng ký.';
-      if(target&&events.length){
-        tournament.value=target;
+      if(events.length&&tournament.options.length===2){
+        tournament.value=events[0].tournament_id;
         updateEvents();
         if(events.length===1){event.value=events[0].event_id;void choose()}
-        else event.focus();
+
       }
-    }catch(e){if(opening===turn)status.textContent=e.message}
+    }catch(e){if(opening===turn){loading=false;if(finder.open)finder.close();status.textContent=e.message}}
   }
   form.onsubmit=async e=>{
     e.preventDefault();
-    if(send.disabled||!selected)return;
+    if(send.disabled||!pair[0])return;
     const turn=opening;
     sending=form.inert=true;
     update();
     status.textContent='Đang gửi đăng ký…';
-    const {error}=await db.rpc('pantry_request_event_with_partner',{p_athlete:selected.id,p_directory:selected.directory,
-      p_event:event.value,p_contact:form.elements.contact.value.trim(),p_partner:partner?.ph_id??null});
+    const {error}=await db.rpc('pantry_request_event_with_partner',{p_athlete:pair[0].ph_id,p_directory:!pair[0].legacy,
+      p_event:event.value,p_contact:form.elements.contact.value.trim(),p_partner:pair[1]?.ph_id??null});
     if(turn!==opening)return;
     sending=form.inert=false;
     status.textContent=error?.message??(full(rules)?'Đã gửi đơn chờ suất. Admin sẽ duyệt khi có chỗ.':'Đã gửi đăng ký. Chờ admin duyệt.');
-    if(!error){form.reset();if(location.hash==='#join'&&events.length)tournament.value=events[0].tournament_id;updateEvents()}
+    if(!error){pair.fill(null);form.reset();if(location.hash==='#join'&&events.length)tournament.value=events[0].tournament_id;updateEvents()}
     update();
   };
 
