@@ -194,7 +194,7 @@ export function bindAthleteRegistration(db,onProfileApproved) {
     update();
     status.textContent='Đang gửi đăng ký…';
     const {error}=await db.rpc('pantry_request_event_with_partner',{p_athlete:pair[0].ph_id,p_directory:!pair[0].legacy,
-      p_event:event.value,p_contact:form.elements.contact.value.trim(),p_partner:pair[1]?.ph_id??null});
+      p_event:event.value,p_contact:null,p_partner:pair[1]?.ph_id??null});
     if(turn!==opening)return;
     sending=form.inert=false;
     status.textContent=error?.message??(full(rules)?'Đã gửi đơn chờ suất. Admin sẽ duyệt khi có chỗ.':'Đã gửi đăng ký. Chờ admin duyệt.');
@@ -254,7 +254,7 @@ export function bindAthleteRegistration(db,onProfileApproved) {
       box.innerHTML='<b>'+esc(entry.tournament)+' · '+esc(entry.event)+'</b><small>'+esc(capacity(r))+'</small>'+
         (state==='waiting'?'<b>Chờ suất #'+Number(entry.position)+'</b>':'')+
         preview(first,partner,r)+(!partner&&entry.format==='doubles'?'<small>Chưa có partner · Chưa tạo đội</small>':'')+
-        '<small>'+esc(entry.contact)+' · '+(entry.paid?'Đã đóng phí':'Chưa đóng phí')+'</small>'+
+        '<small>'+(entry.contact?esc(entry.contact)+' · ':'')+(entry.paid?'Đã đóng phí':'Chưa đóng phí')+'</small>'+
         (snap?'<details><summary>Khi duyệt · '+fmt(snap.total)+'</summary>'+esc(snap.name1)+' '+fmt(snap.a)+' + '+esc(snap.name2)+' '+fmt(snap.b)+' · '+esc(snap.type)+' · Trần '+fmt(snap.ceiling)+' · Dung sai '+fmt(snap.allowance)+'</details>':'');
       if(active) {
         if(pending&&r.locked)box.insertAdjacentHTML('beforeend','<small>Đã khóa duyệt vì nội dung đã chia bảng, lên lịch hoặc bắt đầu.</small>');

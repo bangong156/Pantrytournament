@@ -42,7 +42,7 @@ test('registration limits, approvals, swap, withdrawal and reentry', async () =>
       insert into pantry_ph_athletes(ph_id,display_name,directory_gender,source_rank,doubles_1,mixed_1)
         select gen_random_uuid(),'Player '||i,case when i%2=1 then 'male' else 'female' end,i,3,2.7 from generate_series(1,6)i;
     `);
-    for(const file of ['20261219155934_resolve_duplicate_roster_names_on_approval','20261219170721_registration_workflow','20261220002000_pair_tolerance'])
+    for(const file of ['20261219155934_resolve_duplicate_roster_names_on_approval','20261219170721_registration_workflow','20261220002000_pair_tolerance','20261220103000_optional_event_contact'])
       await db.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
     const one=async(sql,...args)=>(await db.query('select '+sql+' as result',args)).rows[0].result;
     await db.exec('set role anon');
@@ -62,7 +62,8 @@ test('registration limits, approvals, swap, withdrawal and reentry', async () =>
     assert.equal(settings.allowance,.1);
     await db.exec("reset role");
     const enterPair=async(x,y)=>(await db.query("insert into pantry_event_requests(directory_id,partner_directory_id,event_id,contact) values($1,$2,$3,'0912345678') returning id",[x,y,event])).rows[0].id;
-    const id=await enterPair(a,b);
+    const id=await one('pantry_request_event_with_partner($1,true,$2,null,$3)',a,event,b);
+    assert.equal(await one('(select contact from pantry_event_requests where id=$1)',id),null);
     await assert.rejects(enterPair(b,a),/đã có đơn/);
     const next=await enterPair(c,d);
     const act=(id,what,opts)=>one('pantry_review_action($1,$2,$3)',id,what,JSON.stringify(opts));
