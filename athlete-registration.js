@@ -51,7 +51,37 @@ export function bindAthleteRegistration(db,onProfileApproved) {
   let events=[],rows=[],rules,opening=0,changing=0,sending=false,index=0;
   let busy=new Set(),loading=false,solo=false;
   const conflict=()=>pair.some(p=>p&&busy.has(p.ph_id));
+  const phone=get('pairPhone'), check=get('contactCheck');
+  let checkedPair='',checking=false;
+  function requireContact(required){
+    get('pairContact').hidden=!required;
+    phone.disabled=!required;
+    phone.required=required;
+    phone.setCustomValidity('');
+    if(!required)phone.value='';
+  }
+  phone.oninput=()=>phone.setCustomValidity('');
+  function syncContact(){
+    const ids=pair.every(Boolean)?pair.map(p=>p.ph_id).join('/'):''; 
+    if(checkedPair===ids)return;
+    checkedPair=ids;
+    requireContact(false);
+    checking=Boolean(ids);
+    check.textContent=checking?'Đang kiểm tra thông tin liên hệ…':'';
+    if(!ids)return;
+    const turn=opening;
+    call(db,'pantry_pair_needs_contact',{p_first:pair[0].ph_id,p_second:pair[1].ph_id})
+      .catch(()=>null).then(needed=>{
+        if(turn!==opening||checkedPair!==ids)return;
+        checking=false;
+        check.textContent='';
+        // If the check fails, the server still enforces the rule on submission.
+        requireContact(needed===true);
+        update();
+      });
+  }
   function update(){
+    syncContact();
     const score=pair.every(Boolean)?scorePair(...pair,rules||{}):null;
     slots.forEach((btn,i)=>{
       const p=pair[i], title='Vận động viên '+(i+1);
@@ -73,7 +103,7 @@ export function bindAthleteRegistration(db,onProfileApproved) {
     total.className=score?'pt-tag '+score.flag:'muted';
     total.textContent=score?[(score.type||'Cặp')+' · Tổng '+fmt(score.total),rules||score.total==null?score.label:''].filter(Boolean).join(' · '):
       solo?'Chọn VĐV để đăng ký.':pair[0]?'Có thể gửi đơn cá nhân nếu bạn chưa có partner.':'Bấm dấu + để tìm và chọn VĐV.';
-    send.disabled=sending||!rules||!pair[0]||conflict();
+    send.disabled=sending||checking||!rules||!pair[0]||conflict();
     send.textContent=full(rules)?'Vào danh sách chờ':pair[0]&&!pair[1]&&!solo?'Gửi đơn cá nhân':'Gửi đăng ký';
   }
   function draw(){
@@ -150,6 +180,10 @@ export function bindAthleteRegistration(db,onProfileApproved) {
   get('eventRegistrationClose').onclick=()=>dialog.close();
   async function open(athlete) {
     const turn=++opening;
+    checkedPair='';
+    checking=false;
+    check.textContent='';
+    requireContact(false);
     pair[0]=athlete?{ph_id:athlete.id,display_name:athlete.name,directory_gender:athlete.gender,legacy:!athlete.directory}:null;
     pair[1]=null;
     rows=[];
@@ -190,13 +224,20 @@ export function bindAthleteRegistration(db,onProfileApproved) {
     e.preventDefault();
     if(send.disabled||!pair[0])return;
     const turn=opening;
+    const contact=phone.disabled?null:phone.value.replace(/[\s().-]/g,'');
+    if(contact!==null&&!/^[+]?[0-9]{8,15}$/.test(contact)){
+      phone.setCustomValidity('Vui lòng nhập số điện thoại hợp lệ từ 8 đến 15 chữ số.');
+      phone.reportValidity();
+      return;
+    }
     sending=form.inert=true;
     update();
     status.textContent='Đang gửi đăng ký…';
     const {error}=await db.rpc('pantry_request_event_with_partner',{p_athlete:pair[0].ph_id,p_directory:!pair[0].legacy,
-      p_event:event.value,p_contact:null,p_partner:pair[1]?.ph_id??null});
+      p_event:event.value,p_contact:contact,p_partner:pair[1]?.ph_id??null});
     if(turn!==opening)return;
     sending=form.inert=false;
+    if(error?.code==='PT422'){requireContact(true);phone.focus()}
     status.textContent=error?.message??(full(rules)?'Đã gửi đơn chờ suất. Admin sẽ duyệt khi có chỗ.':'Đã gửi đăng ký. Chờ admin duyệt.');
     if(!error){pair.fill(null);form.reset();if(location.hash==='#join'&&events.length)tournament.value=events[0].tournament_id;updateEvents()}
     update();

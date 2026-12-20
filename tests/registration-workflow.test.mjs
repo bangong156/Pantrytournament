@@ -42,7 +42,7 @@ test('registration limits, approvals, swap, withdrawal and reentry', async () =>
       insert into pantry_ph_athletes(ph_id,display_name,directory_gender,source_rank,doubles_1,mixed_1)
         select gen_random_uuid(),'Player '||i,case when i%2=1 then 'male' else 'female' end,i,3,2.7 from generate_series(1,6)i;
     `);
-    for(const file of ['20261219155934_resolve_duplicate_roster_names_on_approval','20261219170721_registration_workflow','20261220002000_pair_tolerance','20261220103000_optional_event_contact'])
+    for(const file of ['20261219155934_resolve_duplicate_roster_names_on_approval','20261219170721_registration_workflow','20261220002000_pair_tolerance','20261220103000_optional_event_contact','20261220110000_pair_contact'])
       await db.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
     const one=async(sql,...args)=>(await db.query('select '+sql+' as result',args)).rows[0].result;
     await db.exec('set role anon');
@@ -62,10 +62,24 @@ test('registration limits, approvals, swap, withdrawal and reentry', async () =>
     assert.equal(settings.allowance,.1);
     await db.exec("reset role");
     const enterPair=async(x,y)=>(await db.query("insert into pantry_event_requests(directory_id,partner_directory_id,event_id,contact) values($1,$2,$3,'0912345678') returning id",[x,y,event])).rows[0].id;
-    const id=await one('pantry_request_event_with_partner($1,true,$2,null,$3)',a,event,b);
-    assert.equal(await one('(select contact from pantry_event_requests where id=$1)',id),null);
+    const needs=(x,y)=>one('pantry_pair_needs_contact($1,$2)',x,y);
+    await db.exec('set role anon');
+    assert.equal(await needs(a,b),true);
+    await assert.rejects(one('pantry_access.pair_phone($1,$2)',a,b),{code:'42501'});
+    await db.exec('reset role');
+    const submit=phone=>one('pantry_request_event_with_partner($1,true,$2,$3,$4)',a,event,phone,b);
+    await assert.rejects(submit(null),{code:'PT422'});
+    await assert.rejects(submit('abc'),/hợp lệ/);
+    const id=await submit('0900 123 456');
+    assert.equal(await one('(select contact from pantry_event_requests where id=$1)',id),'0900123456');
+    await db.query("insert into pantry_athlete_profiles(id,pvna_phone) values($1,'0901 234 567')",[d]);
+    assert.equal(await needs(c,d),false);
+    assert.equal(await needs(d,c),false);
+    await db.query("insert into pantry_athlete_profiles(id,pvna_phone) values($1,'0902 123 456')",[c]);
+    assert.equal(await needs(c,d),false);
     await assert.rejects(enterPair(b,a),/đã có đơn/);
-    const next=await enterPair(c,d);
+    const next=await one('pantry_request_event_with_partner($1,true,$2,null,$3)',c,event,d);
+    assert.equal(await one('(select contact from pantry_event_requests where id=$1)',next),'0902123456');
     const act=(id,what,opts)=>one('pantry_review_action($1,$2,$3)',id,what,JSON.stringify(opts));
     const board=state=>one('pantry_review_board($1)',state);
     assert.equal((await board('pending')).events.length,2);

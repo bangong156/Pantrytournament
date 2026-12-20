@@ -94,6 +94,12 @@
     <label>Giải<select required id="registrationTournament"></select></label>
     <label>Nội dung<select required id="registrationEvent"></select></label>
     <p id="registrationLimits" role="status"></p>
+    <div id="pairContact" hidden>
+      <label for="pairPhone">Số điện thoại liên hệ *</label>
+      <input id="pairPhone" type="tel" autocomplete="tel" placeholder="Nhập một số điện thoại của cặp" maxlength="25" disabled>
+      <small class="muted">Cả hai hồ sơ chưa có số điện thoại. Số này chỉ dùng để ban tổ chức liên hệ về đơn đăng ký.</small>
+    </div>
+    <small id="contactCheck" role="status"></small>
     <p id="eventRegistrationMessage" role="status"></p>
     <button type="submit" disabled>Gửi đăng ký</button>
   </form>
