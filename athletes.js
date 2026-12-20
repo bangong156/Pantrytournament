@@ -16,6 +16,7 @@ const nameOf=profile=>linkedDirectory.get(profile.id)?.name ?? profile.name;
 const registration=bindAthleteRegistration(db,async()=>{await phDirectory.refresh();await loadAdminAthletes()});
 const phDirectory=createPhAthleteDirectory(db,$('phDirectory'),registration.open,async()=>{if(adminAthletes.length)await loadAdminAthletes()});
 function tab(type){
+ if(type!=='admin')clearInbox();
  $('profileSection').classList.add('hidden');
  $('adminAthleteSection').classList.toggle('hidden',type!=='admin');
  $('phDirectory').classList.toggle('hidden',type!=='ph');
@@ -179,7 +180,39 @@ function openAdminAthlete(id){
  };
  form.classList.remove('hidden');form.scrollIntoView({behavior:'smooth',block:'nearest'});adminMessage('');
 }
+let inboxTurn=0;
+function clearInbox(){
+ ++inboxTurn;
+ $('appealInbox').replaceChildren();
+ $('appealInbox').classList.add('hidden');
+ $('appealTab').classList.add('secondary');
+ $('appealTab').setAttribute('aria-pressed','false');
+}
+db.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT')clearInbox()});
+async function showInbox(offset=0){
+ const turn=++inboxTurn, root=$('appealInbox');
+ for(const id of ['adminReviewPanel','adminProfilesPanel'])$(id).classList.add('hidden');
+ for(const id of ['adminReviewTab','adminProfilesTab','appealTab']){
+  $(id).classList.toggle('secondary',id!=='appealTab');
+  $(id).setAttribute('aria-pressed',String(id==='appealTab'));
+ }
+ root.classList.remove('hidden');
+ root.textContent='Đang tải khiếu nại…';
+ const {data,error}=await db.rpc('pantry_rating_inbox',{p_offset:offset});
+ if(turn!==inboxTurn)return;
+ if(error){root.textContent='Không thể tải khiếu nại. Chỉ admin chính được xem.';return}
+ root.innerHTML='<h3>Khiếu nại điểm</h3>'+(data.slice(0,20).map(a=>
+  '<article class="pt-review"><b>'+esc(a.athlete_name)+' · '+esc(a.code)+'</b><small>Doubles '+fmt(a.doubles)+' · Mixed '+fmt(a.mixed)+' · '+esc(new Date(a.created_at).toLocaleString('vi-VN'))+'</small><p>Người gửi · '+esc(a.reporter)+' · '+esc(a.phone)+'</p><div class="appeal-reason">'+esc(a.reason)+'</div></article>'
+ ).join('')||'<p>Chưa có khiếu nại.</p>');
+ for(const [label,next] of [['Trang trước',offset-20],['Trang sau',offset+20]]){
+  if(next<0||(next>offset&&data.length<=20))continue;
+  const b=document.createElement('button');
+  b.textContent=label;b.onclick=()=>showInbox(next);root.append(b);
+ }
+}
+$('appealTab').onclick=()=>showInbox();
 function adminTab(review){
+ clearInbox();
  $('adminReviewPanel').classList.toggle('hidden',!review);
  $('adminProfilesPanel').classList.toggle('hidden',review);
  $('adminReviewTab').classList.toggle('secondary',!review);

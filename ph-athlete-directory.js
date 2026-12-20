@@ -164,12 +164,47 @@ export function createPhAthleteDirectory(db, section, openRegistration, onMerged
     }
   }
 
+  function openAppeal(athlete){
+    const modal=document.getElementById('appealDialog'), form=document.getElementById('appealForm');
+    const status=document.getElementById('appealStatus'), submit=form.querySelector('button');
+    document.getElementById('appealTarget').textContent=[displayName(athlete),athlete.code].filter(Boolean).join(' · ');
+    form.reset();
+    form.hidden=submit.disabled=false;
+    status.textContent='';
+    const close=document.getElementById('appealClose');
+    close.onclick=()=>modal.close();
+    modal.oncancel=e=>{if(submit.disabled)e.preventDefault()};
+    modal.onclose=()=>form.reset();
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if(submit.disabled)return;
+      const fields=form.elements;
+      const reporter=fields.reporter.value.trim(), reason=fields.reason.value.trim();
+      const phone=fields.phone.value.replace(/[\s().-]/g,'');
+      if(!reporter||!reason){status.textContent='Vui lòng nhập tên và lý do khiếu nại.';return}
+      if(!/^[+]?[0-9]{8,15}$/.test(phone)){status.textContent='Vui lòng kiểm tra số điện thoại.';fields.phone.focus();return}
+      submit.disabled=close.disabled=true;
+      status.textContent='Đang gửi…';
+      try{
+        const {error}=await db.rpc('pantry_submit_rating_appeal',{p_athlete:athlete.ph_id,p_name:reporter,p_phone:phone,p_reason:reason});
+        if(error)throw error;
+        form.reset();
+        form.hidden=true;
+        status.textContent='Đã gửi khiếu nại đến quản trị viên chính.';
+      }catch{status.textContent='Chưa gửi được khiếu nại. Vui lòng thử lại.'}
+      finally{submit.disabled=close.disabled=false}
+    };
+    modal.showModal();
+  }
+
   async function openDetail(athlete) {
     selected = athlete;
     const heading = element('div', 'ph-detail-heading');
     const name = element('h2', '', displayName(athlete));
     name.id = 'phDetailName';
-    heading.append(avatar(athlete), name);
+    const identity=element('div','ph-identity');
+    heading.append(avatar(athlete),identity);
+    identity.append(name);
     bindPortraitZoom(heading);
     const rating = element('div');
     const register = element('button', 'secondary', 'Đăng ký giải');
@@ -178,10 +213,17 @@ export function createPhAthleteDirectory(db, section, openRegistration, onMerged
       dialog.close();
       void openRegistration({id: athlete.ph_id, name: displayName(athlete), directory: true});
     };
-    const link=element('a','pt-link','Xem hồ sơ & thành tích →');
+    const link=element('a','ph-profile-link','Xem hồ sơ →');
     link.href='#player/'+athlete.ph_id;
     link.onclick=()=>dialog.close();
-    detail.replaceChildren(heading,element('small','pt-code',[athlete.code,athlete.nickname].filter(Boolean).join(' · ')), rating, register,link);
+    identity.append(link);
+    const appeal=element('button','secondary','Khiếu nại điểm');
+    appeal.type='button';
+    appeal.onclick=()=>openAppeal(athlete);
+    const actions=element('div','ph-pair-actions');
+    actions.append(register,appeal);
+    const code=element('small','pt-code',[athlete.code,athlete.nickname].filter(Boolean).join(' · '));
+    detail.replaceChildren(heading,code,rating,actions);
     renderRatings(rating, athlete, false);
     dialog.showModal();
     const isOpen = () => dialog.open && heading.isConnected && selected === athlete;
@@ -412,7 +454,7 @@ export function createPhAthleteDirectory(db, section, openRegistration, onMerged
       nameLabel.append(nameInput);
       form.prepend(nameLabel);
       const refreshName = () => {
-        const heading = container.previousElementSibling;
+        const heading = detail.querySelector('.ph-detail-heading');
         const title = heading?.querySelector('h2');
         const name = displayName(athlete);
         nameInput.value = name;

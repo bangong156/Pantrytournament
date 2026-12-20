@@ -9,8 +9,10 @@
 <nav class="tabs athlete-admin-nav" aria-label="Quản lý vận động viên">
   <button id="adminReviewTab" type="button">Duyệt đăng ký</button>
   <button id="adminProfilesTab" type="button" class="secondary">Hồ sơ Pantry</button>
+  <button id="appealTab" type="button" class="secondary">Khiếu nại điểm</button>
   <button id="adminDirectory" type="button" class="secondary">Sửa hồ sơ trên bảng điểm</button>
 </nav>
+<section id="appealInbox" class="hidden" aria-label="Khiếu nại điểm"></section>
 <section id="adminReviewPanel" aria-label="Duyệt đăng ký">
   <div class="athlete-panel-tools"><label>Trạng thái<select id="registrationReviewFilter"><option value="pending">Chờ duyệt</option><option value="waiting">Danh sách chờ</option><option value="withdrawn">Đã rút đội</option><option value="approved">Đã duyệt</option><option value="rejected">Đã từ chối</option></select></label>
   <button id="refreshRegistrationReview" type="button" class="secondary">Làm mới</button></div>
@@ -111,6 +113,19 @@
   <small id="finderHint" role="status"></small>
   <div id="pairList"></div>
   <button id="removeSlot" type="button" class="secondary">Bỏ chọn</button>
+</dialog>
+<dialog id="appealDialog" aria-labelledby="appealTitle">
+  <button id="appealClose" type="button" class="secondary">Đóng</button>
+  <h2 id="appealTitle">Khiếu nại điểm</h2>
+  <strong id="appealTarget"></strong>
+  <form id="appealForm">
+    <label>Tên người khiếu nại<input name="reporter" maxlength="120" autocomplete="name" required></label>
+    <label>Số điện thoại<input name="phone" type="tel" autocomplete="tel" maxlength="25" required></label>
+    <label>Lý do khiếu nại<textarea name="reason" rows="4" maxlength="2000" placeholder="Bạn muốn xem xét lại điểm Doubles hay Mixed? Vui lòng nêu lý do." required></textarea></label>
+    <p class="appeal-note">Tên, số điện thoại và nội dung khiếu nại của bạn được bảo mật. Chỉ quản trị viên chính có thể xem để xử lý khiếu nại.</p>
+    <button type="submit">Gửi khiếu nại</button>
+  </form>
+  <p id="appealStatus" role="status"></p>
 </dialog>
 <dialog id="avatarPreview" aria-labelledby="avatarCaption">
   <div><strong id="avatarCaption"></strong><button type="button" class="secondary" autofocus>Đóng</button></div>
