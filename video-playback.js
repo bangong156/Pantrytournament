@@ -44,7 +44,7 @@ export function mountPublicVideo(scope,onStreams=()=>{},client){
         }else slot.textContent='';
       }
     }catch{
-      if(!controller.signal.aborted){const count=document.querySelector('[data-live-count]');if(count)count.textContent='';document.querySelectorAll('[data-match-state]').forEach(node=>{node.textContent=node.dataset.baseStatus;});slots.forEach(slot=>{slot.textContent='Chưa xác định trạng thái video';});}
+      if(!controller.signal.aborted){onStreams([],true);const count=document.querySelector('[data-live-count]');if(count)count.textContent='';document.querySelectorAll('[data-match-state]').forEach(node=>{node.textContent=node.dataset.baseStatus;});slots.forEach(slot=>{slot.textContent='Chưa xác định trạng thái video';});}
     }finally{if(!controller.signal.aborted)timer=setTimeout(refresh,10000);}
   };
   refresh();

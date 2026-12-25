@@ -20,6 +20,7 @@ import { createClient } from '@supabase/supabase-js'
 import './style.css'
 import './mobile.css'
 import pantryLogo from './assets/the-pantry-logo.png'
+import {cupView,bindCup,showVideoGames} from './guest-cup.js'
 const pantryLogoMarkup=(className)=>`<img class="pantry-logo ${className}" src="${pantryLogo}" alt="The Pantry">`
 const supabase=createClient('https://duuklzzxpegptsarcbqq.supabase.co','sb_publishable_FmGKX67AD3M4QvCuL3dSyg_w0X5vIX9',{global:{fetch:organizerFetch(()=>String(profile?.role||'').toLowerCase(),()=>setTimeout(()=>organizerBlocked(),0))}})
 const app=document.querySelector('#app'); let activeEvent=null, tournamentEvents=[], session=null, profile=null, currentTournament=null, liveTimer=null, liveView=null, liveBusy=false, renderEpoch=0, discoveryTimer=null;
@@ -64,7 +65,7 @@ function signupUrl(id,external,open){
  return registrationLink(external)||(open?'/athletes.html?registerFor='+encodeURIComponent(id)+'#join':null);
 }
 function stopLive(){stopPublicVideo();if(liveTimer)clearInterval(liveTimer);if(discoveryTimer)clearInterval(discoveryTimer);discoveryTimer=null;liveTimer=null;liveView=null;liveBusy=false}
-function startLive(view,refresh){stopLive();liveView=view;liveTimer=setInterval(async()=>{if(liveBusy||liveView!==view||document.querySelector('#modal')?.hasChildNodes()||document.activeElement?.matches('input[type=number],.match-court-select'))return;if(view.startsWith('ref:')&&[...document.querySelectorAll('[data-ref-s1],[data-ref-s2]')].some(x=>x.value!==x.dataset.original))return;if(view.startsWith('admin:matches:')&&[...document.querySelectorAll('[data-s1],[data-s2]')].some(x=>x.value!==x.dataset.original))return;liveBusy=true;try{await refresh()}catch(error){console.error('Live refresh:',error)}finally{liveBusy=false}},15000)}
+function startLive(view,refresh){stopLive();liveView=view;liveTimer=setInterval(async()=>{if(document.querySelector('.gc-picker[open]')||liveBusy||liveView!==view||document.querySelector('#modal')?.hasChildNodes()||document.activeElement?.matches('input[type=number],.match-court-select'))return;if(view.startsWith('ref:')&&[...document.querySelectorAll('[data-ref-s1],[data-ref-s2]')].some(x=>x.value!==x.dataset.original))return;if(view.startsWith('admin:matches:')&&[...document.querySelectorAll('[data-s1],[data-s2]')].some(x=>x.value!==x.dataset.original))return;liveBusy=true;try{await refresh()}catch(error){console.error('Live refresh:',error)}finally{liveBusy=false}},15000)}
 function clearRefereeSession(tid){localStorage.removeItem(`pantry_ref_${tid}`);if(localStorage.getItem('pantry_ref_active')===tid)localStorage.removeItem('pantry_ref_active')}
 async function validRefereeSession(tid,token){const {data,error}=await supabase.rpc('get_referee_session',{p_session_token:token});if(error)throw error;const row=data?.[0];return row?.tournament_id===tid?row:null}
 async function refereeWriteError(tid,token,error){try{if(!await validRefereeSession(tid,token)){clearRefereeSession(tid);await publicTournament(tid);return false}}catch{}alert(error.message);return true}
@@ -189,7 +190,7 @@ async function publicTournament(tid,tab='overview',eventId=null,detail=null){
  if(detail)return renderPublicDetail(tournament,{...activeEvent},detail,epoch);
  if(typeof history!=='undefined')history.replaceState(null,'',competitionURL(tid,activeEvent.id));
  const db=competitionClient(supabase,activeEvent);
- const [{data:t},{data:groups,error:groupsError},{data:teams,error:teamsError},{data:matches,error:matchesError},standings,{data:awards},{data:roster,error:rosterError},portraits]=await Promise.all([
+ const [{data:t},{data:groups,error:groupsError},{data:teams,error:teamsError},{data:matches,error:matchesError},standings,{data:awards},{data:roster,error:rosterError},portraits,{data:cupInfo},signupIds]=await Promise.all([
   Promise.resolve({data:{...tournament,format:activeEvent.format}}),
   db.from('groups').select('id,name,group_order').eq('tournament_id',tid).order('group_order'),
   db.from('teams').select('id,name,registration_order,poster_path').eq('tournament_id',tid).order('registration_order'),
@@ -197,7 +198,9 @@ async function publicTournament(tid,tab='overview',eventId=null,detail=null){
   standingsData(tid),
   db.from('tournament_awards').select('placement,placement_slot,team_id,team_name,player_names').eq('tournament_id',tid).order('placement').order('placement_slot'),
   supabase.rpc('public_event_roster',{p_event_id:db.event.id}),
-  tab==='teams'?loadTeamProfiles(db.event.id):null
+  tab==='teams'?loadTeamProfiles(db.event.id):null,
+  supabase.from('tournament_info').select('poster_path,registration_url').eq('tournament_id',tid).maybeSingle(),
+  tab==='overview'?openTournamentIds():new Set()
  ]);
  if(epoch!==renderEpoch)return;
  if(!t)return publicDashboard();
@@ -207,7 +210,7 @@ async function publicTournament(tid,tab='overview',eventId=null,detail=null){
  const [podium,seriesBPodium]=eventPodiums(matches||[],teams||[],members,awards||[]);
  const displayedAwards=podium.length?podium:awards||[];
  const consolationEvent=tournamentEvents.find(event=>event.consolation_of===db.event.id);
- const tabs=[['overview','TỔNG QUAN'],['teams','VĐV / ĐỘI'],['groups','CHIA BẢNG'],['matches','TRẬN ĐẤU'],['standings','BXH'],['knockout','KNOCKOUT'],['info','THÔNG TIN GIẢI'],...(displayedAwards.length||seriesBPodium.length||activeEvent.knockout_series||activeEvent.consolation_of||consolationEvent?[['awards','VINH DANH']]:[])];
+ const tabs=[['overview','Tổng quan'],['matches','Lịch đấu'],['video','Video'],['standings','BXH'],['teams','Đội'],['knockout','Knockout'],['groups','Chia bảng'],['info','Thông tin giải'],...(displayedAwards.length||seriesBPodium.length||activeEvent.knockout_series||activeEvent.consolation_of||consolationEvent?[['awards','Vinh danh']]:[])];
  if(!tabs.some(x=>x[0]===tab))tab='overview';
  const awardSections=tab==='awards'
   ? eventAwardSections(activeEvent,displayedAwards,seriesBPodium,await loadConsolationAwards(consolationEvent))
@@ -216,12 +219,21 @@ async function publicTournament(tid,tab='overview',eventId=null,detail=null){
  const teamOrder=Object.fromEntries((teams||[]).map((x,i)=>[x.id,i]));
  const context={t,eventName:activeEvent.name,bracket:(matches||[]).filter(m=>m.stage!=='group'),groups:groups||[],teams:teams||[],matches:validMatches(matches||[],teams||[]).map(m=>({...m,match_code:scheduledMatchCode(m,groups?.find(g=>g.id===m.group_id)?.name)})),standings:standings||[],awardSections,links,teamMap,members,portraits,teamOrder,rosterError,registeredPlayers:roster?.[0]?.registered_players};
  const displayDate=t.start_date?.split('-').reverse().join('/')||'—';
- app.innerHTML=`<header class="public-header public-tournament-header"><div><button class="ghost" id="publicBack" aria-label="Quay lại danh sách giải"><span class="public-back-full">← Danh sách giải</span><span class="public-back-mobile" aria-hidden="true">←</span></button>${pantryLogoMarkup('pantry-logo-small')}<b class="public-header-title">${esc(t.name)}</b></div><button id="beReferee">⚖ Tôi là trọng tài</button></header><main class="wrap public-event public-hub"><div class="public-event-head"><div><button class="secondary" id="shareTournament">Chia sẻ giải</button><span id="shareFeedback" role="status"></span><small>${t.event_type==='minigame'?'MINIGAME':'GIẢI ĐẤU'} · ${t.format==='mlp'?'MLP':'ĐÁNH ĐÔI'}</small><h1>${esc(t.name)}</h1><p>${esc(displayDate)}${tournament.start_time?' • '+esc(tournament.start_time.slice(0,5)):''} · ${groups?.length||0} bảng</p></div>${!teamsError&&!matchesError&&eventState(context.matches)?`<div class="spectator-event-state">${eventState(context.matches)}</div>`:''}</div>${publicEventSelector()}${tournamentEvents.length>1?`<div class="event-context">→ ${esc(activeEvent.name)}${activeEvent.start_time?' · '+esc(activeEvent.start_time.slice(0,5)):''}</div>`:''}${teamsError||groupsError||matchesError?'<p class="public-hub-note">Chưa tải được tiến độ thi đấu.</p>':`<div class="spectator-summary">${esc(summaryText(teams||[],groups||[],context.matches,t.format))}<span data-live-count></span></div><div id="spectatorNext"></div>`}<div class="public-hub-tab-shell"><nav class="public-hub-tabs" aria-label="Nội dung giải đấu">${tabs.map(([key,label])=>`<button data-public-tab="${key}" class="${tab===key?'public-hub-tab-active':''}" ${tab===key?'aria-current="page"':''}>${label}</button>`).join('')}</nav></div><div class="public-hub-view">${publicHubContent(tab,context)}</div></main><div id="modal"></div>`;
+ const oldCup=app.querySelector('.guest-cup');
+ const previous=oldCup?.dataset.scope===db.event.id?oldCup.querySelector('[data-group-choice][aria-pressed=true]')?.dataset.groupChoice:null;
+ const same=oldCup?.dataset.scope===db.event.id&&oldCup.querySelector('.gc-tabs [aria-current]')?.dataset.publicTab===tab;
+ const scroll=window.scrollY;
+ const fixtures=['matches','video'].includes(tab)?guestFixtures(context,tab):[];
+ app.innerHTML=cupView({c:context,events:tournamentEvents,event:activeEvent,tab,tabs,date:displayDate,
+  poster:posterUrl(t.id,cupInfo?.poster_path),signup:signupUrl(t.id,cupInfo?.registration_url,signupIds.has(tid)),
+  fixtures,content:publicHubContent(tab,context),summary:summaryText(context.teams,context.groups,context.matches,t.format),
+  state:!teamsError&&!matchesError?eventState(context.matches):'',problem:teamsError||groupsError||matchesError});
+ bindCup(previous);
  if(tab==='teams')bindPortraitFallbacks(app);
  bindAwardExports(app,t.name,activeEvent.name,awardSections);
- const tabBar=app.querySelector('.public-hub-tabs'),selectedTab=tabBar.querySelector('.public-hub-tab-active');
- if(selectedTab)tabBar.scrollLeft=selectedTab.offsetLeft-tabBar.offsetLeft-(tabBar.clientWidth-selectedTab.offsetWidth)/2;
- document.querySelector('#publicBack').onclick=publicDashboard;
+
+
+ document.querySelector('#publicBack').onclick=()=>publicDashboard();
  document.querySelector('#shareTournament').onclick=async()=>{const feedback=document.querySelector('#shareFeedback');try{feedback.textContent=await shareTournament(tid,tournament.name)}catch{feedback.textContent='Không thể chia sẻ liên kết. Vui lòng thử lại.'}};
  document.querySelectorAll('[data-public-event]').forEach(b=>b.onclick=()=>publicTournament(tid,tab,b.dataset.publicEvent));
  document.querySelector('#beReferee').onclick=async()=>{let saved;try{saved=JSON.parse(localStorage.getItem(`pantry_ref_${tid}`)||'null')}catch{}if(saved?.session_token){try{const row=await validRefereeSession(tid,saved.session_token);if(row){const {data:group}=await supabase.from('groups').select('event_id').eq('id',row.group_id).single();if(group?.event_id===db.event.id)return refereeConsole(tid,row.session_token,row);return refereeClaimModal(t,groups||[])}}catch(error){console.error('Referee session check:',error);return alert('Không thể kiểm tra phiên trọng tài. Thử lại sau.')}}clearRefereeSession(tid);refereeClaimModal(t,groups||[])};
@@ -230,13 +242,16 @@ async function publicTournament(tid,tab='overview',eventId=null,detail=null){
  document.querySelectorAll('[data-public-team]').forEach(button=>button.onclick=()=>publicTournament(tid,'teams',db.event.id,{team:button.dataset.publicTeam}));
  bindPublicMatchActions(tid,db.event.id,tournament.name);
  if(['overview','matches','standings','knockout'].includes(tab))startLive(`public:${tid}:${tab}`,()=>publicTournament(tid,tab,db.event.id));
-  const renderNext=(streams=[])=>{
+ const renderNext=(streams=[],failed=false)=>{
+  showVideoGames(streams,failed);
   const host=document.querySelector('#spectatorNext');if(!host)return;
   const next=nextMatch(context.matches,new Set(streams.map(s=>s.match_id)));
   host.innerHTML=next?`<section class="spectator-next"><h2>TRẬN TIẾP THEO</h2><b>${esc(next.match_code)}</b><div class="spectator-next-teams"><strong>${esc(teamMap[next.team1_id])}</strong><span>vs</span><strong>${esc(teamMap[next.team2_id])}</strong></div><small>${courtLabel(next.court_number)||'ĐANG CHỜ SÂN'}</small></section>`:'';
  };
- renderNext();
+ if(tab==="video")app.querySelectorAll(".public-hub-match-card").forEach(card=>card.hidden=true);
+ else renderNext();
  mountPublicVideo({tournament_id:tid,event_id:db.event.id},renderNext,supabase);
+ window.scrollTo(0,same?scroll:0);
 }
 function publicLinkError(tid){
  app.innerHTML=`<main class="wrap spectator-detail"><h1>Không tìm thấy nội dung</h1><p>Liên kết trận hoặc đội cần đúng nội dung thi đấu.</p><a href="${esc(competitionURL(tid))}">← XEM TOÀN BỘ GIẢI</a></main>`;
@@ -353,6 +368,15 @@ function publicTeamDetail(id,context){
  document.querySelector('#closePublicTeam').onclick=()=>document.querySelector('#modal').innerHTML='';
  document.querySelector('#modal .overlay').onclick=e=>{if(e.target.classList.contains('overlay'))document.querySelector('#modal').innerHTML=''};
 }
+function guestFixtures({groups,matches,teamMap},tab){
+ const renderCard=m=>`<article class="public-hub-match-card"><div class="public-hub-match-code"><button class="public-match-link" data-open-match="${esc(m.id)}">${esc(m.match_code)}</button>${courtLabel(m.court_number)?`<small class="public-court">${courtLabel(m.court_number)}</small>`:''}</div><div class="public-hub-match-team">${publicTeamButton(m.team1_id,teamMap[m.team1_id])}</div><div class="public-hub-match-score ${m.status==='playing'?'public-hub-score-live':''}">${m.status==='playing'||m.status==='completed'?`${m.team1_score??0} — ${m.team2_score??0}`:'—'}</div><div class="public-hub-match-team">${publicTeamButton(m.team2_id,teamMap[m.team2_id])}</div><div data-match-state="${esc(m.id)}" data-base-status="${matchStatus(m)}" class="public-hub-match-state ${m.status==='playing'?'public-hub-state-live':''}">${matchStatus(m)}</div><div class="public-video-slot" data-public-video="${esc(m.id)}" data-video-label="${esc(m.match_code)}"></div><div class="public-match-actions"><button class="secondary" data-share-match="${esc(m.id)}">CHIA SẺ TRẬN</button><span data-share-feedback role="status" aria-live="polite"></span></div></article>`;
+ const rounds=[...groups,...(matches.some(m=>m.stage!=='group')?[{id:null}]:[])];
+ return rounds.map(group=>{
+  const games=matches.filter(m=>group.id?m.group_id===group.id:m.stage!=='group');
+  if(group.id)games.sort((a,b)=>(a.scheduled_order??Infinity)-(b.scheduled_order??Infinity)||a.match_code.localeCompare(b.match_code));
+  return '<div class="public-hub-match-list">'+(games.map(renderCard).join('')||(tab==='video'?'':'<p>Chưa có lịch thi đấu.</p>'))+'</div>';
+ });
+}
 function publicHubContent(tab,c){
  const {t,groups,teams,matches,standings,links,teamMap,members,teamOrder,rosterError}=c;
  const names=id=>members[id]||[];
@@ -365,9 +389,9 @@ function publicHubContent(tab,c){
   team,index,format:t.format,eventName:c.eventName,tournamentName:t.name,names:names(team.id),portraits:c.portraits?.get(team.id),rosterError
  })).join('')||'<div class="public-hub-empty">Chưa có đội đăng ký.</div>'}</div>`;
  if(tab==='groups')return `${rosterProblem}<div class="public-hub-group-grid">${groups.map(group=>{const assigned=links.filter(x=>x.group_id===group.id).sort((a,b)=>(teamOrder[a.team_id]??9999)-(teamOrder[b.team_id]??9999));return `<section class="public-hub-group-card"><h2>Bảng ${esc(group.name)}</h2><ol>${assigned.map(link=>`<li><div>${publicTeamButton(link.team_id,teamMap[link.team_id])}</div>${rosterError?'':`<small>${names(link.team_id).map(esc).join(' · ')}</small>`}</li>`).join('')||'<li>Chưa có đội.</li>'}</ol></section>`}).join('')||'<div class="public-hub-empty">Chưa chia bảng.</div>'}</div>`;
- if(tab==='matches')return `<div class="public-score-entry-notice"><span>Đây là lịch thi đấu dành cho VĐV. Để nhập tỉ số, trọng tài cần vào bảng điều khiển chấm điểm.</span><button type="button" data-enter-referee>⚖ NHẬP TỈ SỐ / TRỌNG TÀI</button></div>`+[...groups,...(matches.some(m=>m.stage!=='group')?[{id:null,name:'Loại trực tiếp'}]:[])].map(group=>{const gm=matches.filter(m=>group.id?m.group_id===group.id:m.stage!=='group');if(group.id)gm.sort((a,b)=>(a.scheduled_order??Infinity)-(b.scheduled_order??Infinity)||a.match_code.localeCompare(b.match_code));return `<section class="public-hub-match-group"><div class="public-hub-section-head"><h2>Bảng ${esc(group.name)}</h2><span>${gm.filter(m=>m.status==='completed').length}/${gm.length} trận</span></div><div class="public-hub-match-list">${gm.map(m=>`<article class="public-hub-match-card"><div class="public-hub-match-code"><button class="public-match-link" data-open-match="${esc(m.id)}">${esc(m.match_code)}</button>${courtLabel(m.court_number)?`<small class="public-court">${courtLabel(m.court_number)}</small>`:''}</div><div class="public-hub-match-team">${publicTeamButton(m.team1_id,teamMap[m.team1_id])}</div><div class="public-hub-match-score ${m.status==='playing'?'public-hub-score-live':''}">${m.status==='playing'||m.status==='completed'?`${m.team1_score??0} — ${m.team2_score??0}`:'—'}</div><div class="public-hub-match-team">${publicTeamButton(m.team2_id,teamMap[m.team2_id])}</div><div data-match-state="${esc(m.id)}" data-base-status="${matchStatus(m)}" class="public-hub-match-state ${m.status==='playing'?'public-hub-state-live':''}">${matchStatus(m)}</div><div class="public-video-slot" data-public-video="${esc(m.id)}" data-video-label="${esc(m.match_code)}"></div><div class="public-match-actions"><button class="secondary" data-share-match="${esc(m.id)}">CHIA SẺ TRẬN</button><span data-share-feedback role="status" aria-live="polite"></span></div></article>`).join('')||'<p>Chưa có lịch thi đấu.</p>'}</div></section>`}).join('')||'<div class="public-hub-empty">Chưa chia bảng.</div>';
+
  if(tab==='knockout')return c.bracket.length?publicBracket(c.bracket,teamMap):'<p>Chưa tạo nhánh Knockout.</p>';
- if(tab==='standings')return standings.map(item=>`<section class="public-hub-standings"><div class="public-hub-section-head"><h2>Bảng ${esc(item.group.name)}</h2></div><div class="public-hub-table-wrap"><table><thead><tr><th>#</th><th>Đội</th><th>Tr</th><th>W</th><th>L</th><th>+/-</th></tr></thead><tbody>${item.rows.map((row,i)=>`<tr class="${i<2?'qualify-row':''}"><td>${i+1}</td><td>${publicTeamButton(row.id,row.name)}</td><td>${row.p}</td><td>${row.w}</td><td>${row.l}</td><td>${row.diff>0?'+':''}${row.diff}</td></tr>`).join('')}</tbody></table></div></section>`).join('')||'<div class="public-hub-empty">Chưa có bảng xếp hạng.</div>';
+
  if(tab==='awards')return c.awardSections.map(awardShowcase).join('');
  return '';
 }
@@ -683,10 +707,10 @@ async function loadCompetitionEvents(tournament,requestedId,epoch){
  tournamentEvents=data;activeEvent=data.find(e=>e.id===preferred)||data.find(e=>e.is_default)||data[0];
  return true;
 }
-function publicEventSelector(){
- if(tournamentEvents.length<=1)return '';
- return `<nav class="competition-tabs" aria-label="Nội dung giải">${tournamentEvents.map(e=>`<button class="${e.id===activeEvent.id?'':'secondary'}" data-public-event="${e.id}" aria-pressed="${e.id===activeEvent.id}">${esc(e.name)}</button>`).join('')}</nav>`;
-}
+
+
+
+
 function competitionEventCards(t){
  const canManage=canOperate(t.id);
  return `<section class="competition-events"><div class="toolbar"><div><h2>NỘI DUNG GIẢI</h2><p>${esc(displayEventDate(t.start_date))}${t.start_time?' • '+esc(t.start_time.slice(0,5)):''}</p></div>${canManage?'<button id="addCompetitionEvent">＋ Thêm nội dung</button>':''}</div><div class="competition-grid">${tournamentEvents.map(e=>`<article class="panel competition-card ${e.id===activeEvent.id?'competition-active':''}"><h3>${esc(e.name)}</h3><p>${e.start_time?esc(e.start_time.slice(0,5)):'Chưa có giờ dự kiến'} · ${eventFormat(e)}</p>${e.expected_team_count?`<p>${e.expected_team_count} ${e.format==='mlp'?'đội':'cặp'} dự kiến</p>`:''}<button data-open-event="${e.id}" class="${e.id===activeEvent.id?'':'secondary'}">${e.id===activeEvent.id?'Đang quản lý':'→ Quản lý nội dung'}</button>${canManage?`<div class="actions"><button class="ghost" data-edit-event="${e.id}">Sửa nội dung</button><button class="danger" data-delete-event="${e.id}" ${tournamentEvents.length===1?'disabled':''}>Xóa nội dung</button></div>`:''}</article>`).join('')}</div><p class="event-context">${esc(t.name)} → <strong>${esc(activeEvent.name)}</strong></p></section>`;

@@ -1,0 +1,77 @@
+import './guest-cup.css'
+const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>'&#'+ch.charCodeAt(0)+';')
+const icons={
+ home:'M3 10 12 3l9 7v11h-6v-8H9v8H3z',
+ cup:'M6 3h12v6a6 6 0 0 1-12 0zm0 2H2q0 7 5 7m11-7h4q0 7-5 7M12 15v6m-5 0h10',
+ play:'M6 3v18l14-9Z',
+ rank:'M4 20V10h4v10zm6 0V4h4v16zm6 0v-7h4v7z',
+ person:'M7 7a5 5 0 1 0 10 0 5 5 0 0 0-10 0M3 21a9 7 0 0 1 18 0Z',
+ share:'M9 11l7-5M9 13l7 5M3 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 19a3 3 0 1 0 6 0 3 3 0 1 0-6 0'
+}
+const icon=k=>`<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="${k==='play'?'currentColor':'none'}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${icons[k]}"/></svg>`
+const label=g=>/^bảng\s/i.test(g.name)?g.name:'Bảng '+g.name
+
+function schedule(c,tab,fixtures){
+ const groups=c.groups.slice()
+ if(tab==='matches'&&c.matches.some(m=>m.stage!=='group'))groups.push({id:null,name:'Knockout'})
+ if(!groups.length)return '<p class="gc-empty">Chưa chia bảng cho nội dung này.</p>'
+ return `<div class="gc-filters">${groups.map(g=>`<button data-group-choice="${esc(g.id||'ko')}">${esc(g.id?label(g):g.name)}</button>`).join('')}</div>`+
+ groups.map((g,i)=>{
+  const rows=c.standings.find(s=>s.group.id===g.id)?.rows||[]
+  const games=c.matches.filter(m=>g.id?m.group_id===g.id:m.stage!=='group')
+  const courts=[...new Set(games.map(m=>m.court_number).filter(Boolean))].sort((a,b)=>a-b)
+  const played=games.filter(m=>m.status==='completed').length
+  const table=rows.length?`<div class="gc-list"><div class="gc-line"><span>Đội</span><span>T</span><span>B</span><span>HS</span><span>Hạng</span></div>${rows.map((r,index)=>{
+   const players=c.members[r.id]?.length?c.members[r.id]:String(r.name||'').split(' - ')
+   const initials=players.slice(0,2).map(p=>`<i>${esc(String(p).trim().split(/\s+/).pop()[0]?.toUpperCase())}</i>`).join('')
+   return `<button class="gc-line ${played&&index<2?'gc-leader':''}" data-public-team="${esc(r.id)}"><span><span class="gc-initials" aria-hidden="true">${initials}</span>${esc(r.name)}</span><span>${r.w}</span><span>${r.l}</span><span>${r.diff>0?'+':''}${r.diff}</span><b>${played?index+1:'–'}</b><span aria-hidden="true">›</span></button>`
+  }).join('')}</div><small>T thắng · B thua · HS hiệu số</small>`:''
+  return `<section data-group-panel="${esc(g.id||'ko')}" class="gc-panel" hidden><h2>${esc(g.id?label(g):g.name)}</h2><p>${played}/${games.length} trận${courts.length?' · Sân '+esc(courts.join(', ')):''}</p>${table}${fixtures[i]||(!table?'<p>Chưa có đội.</p>':'')}</section>`
+ }).join('')
+}
+
+export function cupView({c,events,event,tab,tabs,poster,signup,date,content,fixtures,summary,state,problem}){
+ const live=c.matches.some(m=>m.status==='playing')
+ const menu=events.map(e=>`<button data-public-event="${esc(e.id)}" aria-pressed="${event.id===e.id}">${esc(e.name)}${event.id===e.id?'<span>✓</span>':''}</button>`).join('')
+ return `<main class="guest-cup" data-scope="${esc(event.id)}">
+ ${poster?`<a class="gc-poster" href="${esc(poster)}" target="_blank" rel="noopener"><img src="${esc(poster)}" alt="Poster ${esc(c.t.name)}"></a>`:'<div class="gc-brand"><b>THE PANTRY</b><span>P I C K L E B A L L</span><i></i></div>'}
+ <div class="gc-top"><div><h1>${esc(c.t.name)}${live?'<i></i>':''}</h1><div class="gc-meta">${esc(date)}${c.t.start_time?' · '+esc(c.t.start_time.slice(0,5)):''}${state?`<small>${esc(state)}</small>`:''}</div></div><button id="shareTournament" aria-label="Chia sẻ giải">${icon('share')}</button></div>
+ <div id="shareFeedback" role="status"></div>
+ <nav class="gc-tabs" aria-label="Xem giải">${tabs.map(([key,title])=>`<button data-public-tab="${key}" ${tab===key?'aria-current="page"':''}>${title}</button>`).join('')}</nav>
+ <details class="gc-picker"><summary><span><small>Nội dung thi đấu</small>${esc(event.name)}${event.start_time?' · '+esc(event.start_time.slice(0,5)):''}</span><i></i></summary><div>${menu}</div></details>
+ ${problem?'<p role="alert">Chưa tải được tiến độ thi đấu.</p>':''}
+ ${tab==='overview'?`<p class="gc-summary">${esc(summary)}<span data-live-count></span></p>${signup?`<a class="gc-signup" href="${esc(signup)}">Đăng ký giải →</a>`:''}<div id="spectatorNext"></div>`:''}
+ <div class="gc-content public-hub-view">${tab==='matches'||tab==='standings'?schedule(c,tab,fixtures):tab==='video'?'<h2>Video trực tiếp</h2><p class="gc-empty" id="gc-stream-note">Đang tìm trận phát trực tiếp…</p>'+fixtures.join(''):content}</div>
+ <button class="gc-ref" id="beReferee">Tôi là trọng tài</button>
+ <nav class="gc-dock" aria-label="Điều hướng"><button id="publicBack">${icon('home')}Trang chủ</button><button data-public-tab="overview" class="gc-current">${icon('cup')}Giải đấu</button><button data-public-tab="video" aria-label="Xem trực tiếp" class="gc-live">${icon('play')}LIVE</button><a href="/athletes#list">${icon('rank')}Xếp hạng</a><a href="/athletes#register">${icon('person')}Tạo hồ sơ</a></nav>
+ </main><div id="modal"></div>`
+}
+
+export function bindCup(previous){
+ const root=document.querySelector('.guest-cup')
+ const picker=root.querySelector('details')
+ root.addEventListener('click',e=>{if(!picker.contains(e.target))picker.open=false})
+ root.addEventListener('keydown',e=>{if(e.key==='Escape'&&picker.open){picker.open=false;picker.querySelector('summary').focus()}})
+ const buttons=[...root.querySelectorAll('[data-group-choice]')]
+ function select(id){
+  buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.groupChoice===id)))
+  root.querySelectorAll('[data-group-panel]').forEach(p=>p.hidden=p.dataset.groupPanel!==id)
+ }
+ buttons.forEach(b=>b.onclick=()=>select(b.dataset.groupChoice))
+ select((buttons.find(b=>b.dataset.groupChoice===previous)||buttons[0])?.dataset.groupChoice)
+ const bar=root.querySelector('.gc-tabs'),active=bar.querySelector('[aria-current]')
+ if(active)bar.scrollLeft=active.offsetLeft-(bar.clientWidth-active.offsetWidth)/2
+}
+
+export function showVideoGames(streams,failed){
+ const note=document.querySelector('#gc-stream-note')
+ if(!note)return
+ const ids=new Set(streams.map(s=>s.match_id))
+ let count=0
+ document.querySelectorAll('.gc-content .public-hub-match-card').forEach(card=>{
+  card.hidden=!ids.has(card.querySelector('[data-public-video]').dataset.publicVideo)
+  if(!card.hidden)count++
+ })
+ note.hidden=!!count
+ note.textContent=failed?'Chưa tải được video. Hệ thống sẽ tự thử lại.':'Chưa có trận phát trực tiếp trong nội dung này.'
+}
