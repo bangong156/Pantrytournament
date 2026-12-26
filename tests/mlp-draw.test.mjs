@@ -65,3 +65,18 @@ test('Atomic save, permissions, duplicate prevention, schedule lock',async t=>{
  await db.exec(`insert into matches values('${id}')`)
  await assert.rejects(save(plan),/lịch đấu/)
 })
+test('First two men and women stay together across draws with variable team number and group',()=>{
+ const fixed=['Nam0','Nam1','Nữ0','Nữ1']
+ const positions=[0,1,2].map(offset=>{
+  const shuffle=a=>a.slice(offset).concat(a.slice(0,offset))
+  const groups=drawMlp({...input,shuffle})
+  const group=groups.find(g=>g.teams.some(t=>t.players.includes('Nam0')))
+  const team=group.teams.find(t=>t.players.includes('Nam0'))
+  assert.deepEqual(new Set(team.players),new Set(fixed))
+  assert.equal(new Set(groups.flatMap(g=>g.teams.flatMap(t=>t.players))).size,28)
+  return [group.name,team.name]
+ })
+ for(const i of [0,1])assert.ok(new Set(positions.map(p=>p[i])).size>1)
+ const single=drawMlp({...input,men:fixed.slice(0,2),women:fixed.slice(2),count:1})
+ assert.deepEqual(new Set(single[0].teams[0].players),new Set(fixed))
+})

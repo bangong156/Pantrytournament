@@ -20,12 +20,17 @@ export function drawMlp({men,women,count,teams,groups,links,players,shuffle,grou
   if(link&&!group)throw Error('Bảng đã thay đổi. Vui lòng tải lại.')
   ;(group?group.teams:pool).push({id,name})
  }
- const male=shuffle(men),female=shuffle(women)
+ // Keep the first two entries from each list together across redraws.
+ const rosters=[[...shuffle(men.slice(0,2)),...shuffle(women.slice(0,2))]]
+ const male=shuffle(men.slice(2)),female=shuffle(women.slice(2))
+ for(let i=0;i<male.length;i+=2){
+  rosters.push([male[i],male[i+1],female[i],female[i+1]])
+ }
  const names=new Set(teams.map(t=>key(t.name)))
  let number=1
- for(let i=0;i<male.length;i+=2){
+ for(const players of shuffle(rosters)){
   while(names.has(key('Đội '+number)))number++
-  pool.push({name:'Đội '+number++,players:[male[i],male[i+1],female[i],female[i+1]]})
+  pool.push({name:'Đội '+number++,players})
  }
  for(const team of shuffle(pool)){
   const smallest=plan.reduce((a,b)=>a.teams.length<=b.teams.length?a:b)
