@@ -35,14 +35,13 @@ export function cupView({c,events,event,tab,tabs,poster,signup,date,content,fixt
  const menu=events.map(e=>`<button data-public-event="${esc(e.id)}" aria-pressed="${event.id===e.id}">${esc(e.name)}${event.id===e.id?'<span>✓</span>':''}</button>`).join('')
  return `<main class="guest-cup" data-scope="${esc(event.id)}">
  ${poster?`<a class="gc-poster" href="${esc(poster)}" target="_blank" rel="noopener"><img src="${esc(poster)}" alt="Poster ${esc(c.t.name)}"></a>`:'<div class="gc-brand"><b>THE PANTRY</b><span>P I C K L E B A L L</span><i></i></div>'}
- <div class="gc-top"><div><h1>${esc(c.t.name)}${live?'<i></i>':''}</h1><div class="gc-meta">${esc(date)}${c.t.start_time?' · '+esc(c.t.start_time.slice(0,5)):''}${state?`<small>${esc(state)}</small>`:''}</div></div><button id="shareTournament" aria-label="Chia sẻ giải">${icon('share')}</button></div>
+ <div class="gc-top"><div><h1>${esc(c.t.name)}${live?'<i></i>':''}</h1><div class="gc-meta">${esc(date)}${c.t.start_time?' · '+esc(c.t.start_time.slice(0,5)):''}${state?`<small>${esc(state)}</small>`:''}</div></div><div class="gc-tools"><button type="button" class="gc-ref" id="beReferee" aria-label="Tôi là trọng tài" title="Tôi là trọng tài">Trọng tài</button><button id="shareTournament" aria-label="Chia sẻ giải">${icon('share')}</button></div></div>
  <div id="shareFeedback" role="status"></div>
  <nav class="gc-tabs" aria-label="Xem giải">${tabs.map(([key,title])=>`<button data-public-tab="${key}" ${tab===key?'aria-current="page"':''}>${title}</button>`).join('')}</nav>
  <details class="gc-picker"><summary><span><small>Nội dung thi đấu</small>${esc(event.name)}${event.start_time?' · '+esc(event.start_time.slice(0,5)):''}</span><i></i></summary><div>${menu}</div></details>
  ${problem?'<p role="alert">Chưa tải được tiến độ thi đấu.</p>':''}
  ${tab==='overview'?`<p class="gc-summary">${esc(summary)}<span data-live-count></span></p>${signup?`<a class="gc-signup" href="${esc(signup)}">Đăng ký giải →</a>`:''}<div id="spectatorNext"></div>`:''}
  <div class="gc-content public-hub-view">${tab==='matches'||tab==='standings'?schedule(c,tab,fixtures):tab==='video'?'<h2>Video trực tiếp</h2><p class="gc-empty" id="gc-stream-note">Đang tìm trận phát trực tiếp…</p>'+fixtures.join(''):content}</div>
- <button class="gc-ref" id="beReferee">Tôi là trọng tài</button>
  <nav class="gc-dock" aria-label="Điều hướng"><button id="publicBack">${icon('home')}Trang chủ</button><button data-public-tab="overview" class="gc-current">${icon('cup')}Giải đấu</button><button data-public-tab="video" aria-label="Xem trực tiếp" class="gc-live">${icon('play')}LIVE</button><a href="/athletes#list">${icon('rank')}Xếp hạng</a><a href="/athletes#register">${icon('person')}Tạo hồ sơ</a></nav>
  </main><div id="modal"></div>`
 }

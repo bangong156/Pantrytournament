@@ -47,7 +47,10 @@ body:has(.guest-cup){background:#f6faf8}
 .gc-initials i{width:19px;height:19px;display:grid;place-items:center;border-radius:50%;margin-left:-4px;border:1px solid #d9af53;font:700 9px system-ui;background:#fff9e8}
 .guest-cup .public-hub-match-list{padding:0;margin-top:12px}
 .guest-cup .public-hub-match-card{background:white;border-radius:16px;margin-top:8px;padding:12px;border:1px solid var(--line)}
-.gc-ref,.gc-signup{display:block;margin:18px auto;text-align:center}
+.gc-tools{display:flex;align-items:center;gap:6px;flex:none}
+.gc-tools .gc-ref{padding:6px 10px;font-size:12px;color:var(--moss);border-color:#cbd6c2;font-weight:700}
+.gc-tools .gc-ref:hover{background:#eaf2ed}
+.gc-signup{display:block;margin:18px auto;text-align:center}
 .gc-signup{color:white;background:#29462d;padding:13px;border-radius:16px;font-weight:700;text-decoration:none}
 .gc-dock{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;bottom:0;left:0;right:0;margin:auto;max-width:1000px;background:white;padding:10px 0 calc(10px + env(safe-area-inset-bottom));box-shadow:0 -4px 24px #1026170c;z-index:15}
 .gc-dock a,.gc-dock button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5px;background:none;text-decoration:none;color:#556361;font:700 clamp(9px,2.6vw,12px) system-ui;text-transform:uppercase;padding:0}
