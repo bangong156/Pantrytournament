@@ -1,0 +1,11 @@
+.overlay .modal.mlp-draw{width:min(610px,96vw);max-height:90dvh;overflow:auto}
+.mlp-columns,.mlp-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.mlp-draw label{min-width:0;display:block}
+.mlp-columns span{float:right;color:#41562e;background:#e4edd8;border-radius:20px;padding:1px 8px}
+.mlp-columns textarea,.mlp-options input{display:block;width:100%;min-width:0;margin-top:8px;padding:10px 8px;font:16px/1.5 system-ui;border:1px solid #cbd6be;border-radius:12px;background:#fff}
+.mlp-options{align-items:end;margin-top:12px}
+.mlp-options button{min-height:46px;padding:8px}
+.mlp-draw p{font-size:14px;color:#516143;overflow-wrap:anywhere}
+#mlpPreview article{padding:14px;background:#f3f5eb;border-radius:14px;margin:8px 0;color:#304124;overflow-wrap:anywhere}
+#mlpPreview article>div{border-top:1px solid #d2dbc5;padding-top:8px;margin-top:8px;font-size:14px;line-height:1.5}
+#mlpSave[hidden]{display:none}
