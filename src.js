@@ -210,8 +210,8 @@ async function publicTournament(tid,tab='overview',eventId=null,detail=null){
  const [podium,seriesBPodium]=eventPodiums(matches||[],teams||[],members,awards||[]);
  const displayedAwards=podium.length?podium:awards||[];
  const consolationEvent=tournamentEvents.find(event=>event.consolation_of===db.event.id);
- const tabs=[['overview','Tổng quan'],['matches','Lịch đấu'],['video','Video'],['standings','BXH'],['teams','Đội'],['knockout','Knockout'],['groups','Chia bảng'],['info','Thông tin giải'],...(displayedAwards.length||seriesBPodium.length||activeEvent.knockout_series||activeEvent.consolation_of||consolationEvent?[['awards','Vinh danh']]:[])];
- if(!tabs.some(x=>x[0]===tab))tab='overview';
+ const tabs=[['overview','Tổng quan'],['teams','VĐV / Đội'],['groups','Chia bảng'],['matches','Trận đấu'],['standings','BXH'],['knockout','Knockout'],['info','Thông tin giải'],...(displayedAwards.length||seriesBPodium.length||activeEvent.knockout_series||activeEvent.consolation_of||consolationEvent?[['awards','Vinh danh']]:[])];
+ if(tab!=='video'&&!tabs.some(x=>x[0]===tab))tab='overview';
  const awardSections=tab==='awards'
   ? eventAwardSections(activeEvent,displayedAwards,seriesBPodium,await loadConsolationAwards(consolationEvent))
   : [];
