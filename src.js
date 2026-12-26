@@ -107,7 +107,7 @@ async function getOrCreatePlayer(fullName, gender=null){
   return data;
 }
 async function boot(){if(new URLSearchParams(location.search).has('broadcaster')){const {renderBroadcaster}=await import('./video-ui.js');return renderBroadcaster(app,supabase)}const linked=linkedTournament(location.search);if(linked){const params=new URLSearchParams(location.search);if(['event','match','team'].some(key=>params.has(key)))return openPublicLink(location.search);return params.get('view')==='info'?publicTournamentInfo(linked):publicTournament(linked);}({data:{session}}=await supabase.auth.getSession()); if(session){const {data}=await supabase.from('profiles').select('*').eq('id',session.user.id).single();profile=data;return render()}if(await restoreRefereeSession())return;render()}
-function render(){if(!session)return publicDashboard(); dashboard()}
+function render(){syncBudgetAccess(session);if(!session)return publicDashboard(); dashboard()}
 
 const vietnamToday=()=>{const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));return `${parts.year}-${parts.month}-${parts.day}`};
 const eventDate=date=>/^\d{4}-\d{2}-\d{2}$/.test(date||'')?date:String(date||'').slice(0,10);
@@ -1922,7 +1922,22 @@ async function slotsModal(t){
 // Shared homepage action lives outside #app, which role-specific renders replace.
 document.querySelector('#guideLineButton').onclick=async()=>{const {openGuideLine}=await import('./guide-line.js');openGuideLine()};
 const budgetDialog = document.querySelector('#budgetDialog');
-document.querySelector('#budgetButton').addEventListener('click', () => {
+const budgetButton = document.querySelector('#budgetButton');
+function syncBudgetAccess(current){
+  const allowed = !!current?.user?.id && current.user.id === profile?.id && profile.role?.toLowerCase() === 'admin';
+  budgetButton.hidden = !allowed;
+  budgetButton.style.display = allowed ? '' : 'none';
+  if (!allowed) {
+    if (budgetDialog.open) budgetDialog.close();
+    budgetDialog.querySelector('iframe').removeAttribute('src');
+  }
+  return allowed;
+}
+supabase.auth.onAuthStateChange((event,current) => {
+  if (!current || current.user.id !== profile?.id) syncBudgetAccess(null);
+});
+budgetButton.addEventListener('click', () => {
+  if (budgetButton.hidden || !syncBudgetAccess(session)) return;
   const frame = budgetDialog.querySelector('iframe');
   if (!frame.hasAttribute('src')) frame.src = frame.dataset.src;
   budgetDialog.showModal();
