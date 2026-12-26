@@ -33,28 +33,64 @@ export function mountPosters(root,{live,upcoming,completed,selection,esc,posterU
   $('.gp-details').append(item)
   details.set(t.id,item)
  }
- let list=[],index=0,slides=[]
- function show(i){
-  index=(i+list.length)%list.length
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+ const wrap=(value,n)=>((value%n)+n)%n
+ let list=[],index=0,slides=[],position=0,target=0,frame=0,drag=null,swiped=false
+ // position is measured in poster widths. Only the current neighbourhood moves.
+ function paint(){
+  const n=slides.length,center=Math.round(position)
+  for(let i=-2;i<=2;i++){
+   if(n===1&&i!==0)continue
+   const slide=slides[wrap(center+i,n)]
+   const x=center+i-position,d=Math.abs(x),edge=Math.min(1,d)
+   slide.style.transform=`translate3d(${x*103}%,0,0) scale(${1-.14*edge})`
+   slide.style.opacity=Math.max(0,1-.38*edge-.62*Math.max(0,d-1))
+   slide.style.pointerEvents=d>=1.8?'none':''
+   slide.style.zIndex=d<.5?'2':'1'
+  }
+ }
+ function settle(){
+  cancelAnimationFrame(frame)
+  const from=position,start=performance.now()
+  const duration=Math.min(390,180+190*Math.abs(target-from))
+  function tick(now){
+   const t=reduced.matches?1:Math.max(0,Math.min(1,(now-start)/duration))
+   position=target+(from-target)*(1-t)**3
+   paint()
+   frame=t<1&&root.isConnected?requestAnimationFrame(tick):0
+  }
+  tick(start)
+ }
+ function show(i,instant=false){
+  target=i
+  index=wrap(i,list.length)
   const t=list[index]
   selection.id=jump.value=t.id
   for(const [id,item] of details)item.hidden=id!==t.id
   slides.forEach((slide,j)=>{
-   const delta=(j-index+list.length)%list.length
-   const pos=!delta?0:delta===1?1:delta===list.length-1?-1:2
-   slide.dataset.pos=pos
-   slide.tabIndex=pos===0?0:-1
-   slide.setAttribute('aria-hidden',pos===2)
+   const distance=slides.length===1?0:wrap(j-target+2,slides.length)-2
+   const visible=Math.abs(distance)<=2
+   if(visible&&Math.abs(distance)===2){slide.style.opacity=0;slide.style.pointerEvents='none'}
+   slide.hidden=!visible
+   slide.dataset.pos=distance
+   slide.tabIndex=distance===0?0:-1
+   slide.setAttribute('aria-hidden',distance!==0)
    const img=slide.querySelector('img')
-   if(pos!==2&&img&&!img.src)img.src=img.dataset.src
+   if(visible&&img&&!img.src)img.src=img.dataset.src
   })
+  if(instant||Math.abs(position-target)>1.99)position=target
+  settle()
   $('.gp-counter').innerHTML=list.length>1?`<b>${String(index+1).padStart(2,'0')}</b><span style="--pages:${list.length};--page:${index}"></span>${String(list.length).padStart(2,'0')}`:''
  }
  function choose(k,id){
   list=lists[k]
   tabs.forEach(btn=>btn.setAttribute('aria-pressed',btn.dataset.kind===k))
   stage.classList.toggle('gp-single',list.length===1)
-  slides=list.map((t,j)=>{
+  drag=null
+  // Short lists need a separate neighbour on each side when wrapping.
+  const copies=list.length===1?1:Math.ceil(5/list.length)
+  slides=Array.from({length:list.length*copies},(_,j)=>{
+   const t=list[j%list.length]
    const url=posterUrl(t.id,t.poster_path),slide=document.createElement('button')
    slide.className='gp-slide'
    slide.setAttribute('aria-label','Giải '+t.name)
@@ -68,7 +104,8 @@ export function mountPosters(root,{live,upcoming,completed,selection,esc,posterU
     slide.append(image)
    }
    slide.onclick=()=>{
-    if(j!==index)return show(j)
+    const offset=Number(slide.dataset.pos)
+    if(offset)return show(target+offset)
     const img=slide.querySelector('img')
     if(!img)return info(t.id)
     const large=dialog.querySelector('img')
@@ -78,30 +115,59 @@ export function mountPosters(root,{live,upcoming,completed,selection,esc,posterU
    return slide
   })
   film.replaceChildren(...slides)
-  show(Math.max(0,list.findIndex(t=>t.id===id)))
+  show(Math.max(0,list.findIndex(t=>t.id===id)),true)
  }
  dialog.onclick=()=>dialog.close()
  if(!details.size){root.innerHTML='<p>Chưa có giải đấu.</p>';return}
  tabs.forEach(btn=>btn.onclick=()=>choose(btn.dataset.kind))
  jump.onchange=()=>choose(keys.find(k=>lists[k].some(t=>t.id===jump.value)),jump.value)
- $('.gp-prev').onclick=()=>show(index-1)
- $('.gp-next').onclick=()=>show(index+1)
+ $('.gp-prev').onclick=()=>show(target-1)
+ $('.gp-next').onclick=()=>show(target+1)
  stage.onkeydown=e=>{
   if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return
-  e.preventDefault();show(index+(e.key==='ArrowLeft'?-1:1))
-  if(e.target.classList.contains('gp-slide'))slides[index].focus({preventScroll:true})
+  e.preventDefault();show(target+(e.key==='ArrowLeft'?-1:1))
+  if(e.target.classList.contains('gp-slide'))slides[wrap(target,slides.length)].focus({preventScroll:true})
  }
- let start,swiped=false
- film.onpointerdown=e=>{if(e.isPrimary){start=[e.clientX,e.clientY];swiped=false}}
- film.onpointercancel=film.onpointerleave=()=>{start=null}
- film.onpointerup=e=>{
-  if(!start||!e.isPrimary)return
-  const dx=e.clientX-start[0],dy=e.clientY-start[1]
-  start=null
-  if(Math.abs(dx)>35&&Math.abs(dx)>Math.abs(dy)){
-   swiped=true;show(index+(dx<0?1:-1))
+ film.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0)return
+  swiped=false
+  if(list.length<2)return
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,last:e.clientX,time:e.timeStamp,
+   speed:0,step:film.querySelector('[data-pos="0"]').offsetWidth*1.03}
+ }
+ film.onpointermove=e=>{
+  if(!drag||drag.id!==e.pointerId)return
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+  if(!swiped){
+   if(Math.max(Math.abs(dx),Math.abs(dy))<6)return
+   if(Math.abs(dy)>Math.abs(dx)){drag=null;return}
+   swiped=true
+   film.setPointerCapture(e.pointerId)
+   cancelAnimationFrame(frame)
+   drag.origin=position
   }
+  drag.speed=(e.clientX-drag.last)/Math.max(8,e.timeStamp-drag.time)
+  drag.last=e.clientX
+  drag.time=e.timeStamp
+  position=Math.max(target-1,Math.min(target+1,drag.origin-dx/drag.step))
+  cancelAnimationFrame(frame)
+  frame=requestAnimationFrame(paint)
  }
+ function release(e){
+  if(!drag||drag.id!==e.pointerId)return
+  const gesture=drag
+  drag=null
+  if(!swiped)return
+  cancelAnimationFrame(frame)
+  const dx=gesture.last-gesture.x
+  const flick=e.timeStamp-gesture.time<90&&Math.abs(gesture.speed)>.45&&Math.abs(dx)>14
+  const advance=e.type==='pointerup'&&(flick||Math.abs(dx)>Math.min(54,gesture.step*.18))
+  if(advance)show(target-Math.sign(flick?gesture.speed:dx))
+  else settle()
+ }
+ film.onpointerup=film.onpointercancel=release
+ film.onlostpointercapture=e=>{if(e.target===film)release(e)}
+ film.onpointerleave=e=>{if(!swiped&&drag?.id===e.pointerId)drag=null}
  film.addEventListener('click',e=>{if(swiped&&e.detail){e.stopPropagation();swiped=false}},true)
  choose(keys.find(k=>lists[k].some(t=>t.id===selection.id))||keys.find(k=>lists[k].length),selection.id)
 }
