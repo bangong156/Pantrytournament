@@ -1,3 +1,4 @@
+import {knockoutStages,knockoutLabel,sourceLabel} from './knockout-engine.js'
 import './guest-cup.css'
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>'&#'+ch.charCodeAt(0)+';')
 const icons={
@@ -11,12 +12,39 @@ const icons={
 const icon=k=>`<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="${k==='play'?'currentColor':'none'}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${icons[k]}"/></svg>`
 const label=g=>/^bảng\s/i.test(g.name)?g.name:'Bảng '+g.name
 
+export function guestRounds({bracket,matches,teamMap},renderCard,tree=''){
+ if(!bracket.length)return tree
+ const ready=new Set(matches.map(m=>m.id))
+ const isB=m=>m.match_code?.startsWith('B-')
+ const split=bracket.some(isB)
+ const stages=[...new Set([...knockoutStages,...bracket.map(m=>m.stage)])].filter(s=>bracket.some(m=>m.stage===s))
+ const rows=stages.map(stage=>({
+  stage,games:bracket.filter(m=>m.stage===stage).sort((a,b)=>(a.scheduled_order??Infinity)-(b.scheduled_order??Infinity)||String(a.match_code).localeCompare(String(b.match_code),'vi',{numeric:true}))
+ }))
+ const initial=rows.find(r=>r.games.some(m=>m.status==='playing'))||rows.find(r=>r.games.some(m=>m.status!=='completed'))||rows.at(-1)
+ function card(m){
+  if(ready.has(m.id))return renderCard(m)
+  const side=i=>esc(sourceLabel(m,i,bracket,teamMap).replace('Thắng chưa xác định','Chưa xác định'))
+  return `<article class="gc-wait"><small>${esc(m.match_code)}</small><div>${side(1)}<br>${side(2)}</div></article>`
+ }
+ function section(games,label){
+  if(!games.length)return ''
+  return `<h3 class="gc-progress">${label} · ${games.filter(m=>m.status==='completed').length}/${games.length} trận</h3><div class="public-hub-match-list">${games.map(card).join('')}</div>`
+ }
+ return `<div class="gc-filters gc-rounds" role="group" aria-label="Vòng đấu Knockout" data-initial="${tree?'tree':esc(initial.stage)}">
+  ${tree?'<button data-round="tree">Toàn nhánh</button>':''}
+  ${rows.map(({stage})=>`<button data-round="${esc(stage)}">${esc(knockoutLabel(stage))}</button>`).join('')}
+ </div>${tree?`<div data-round-panel="tree">${tree}</div>`:''}
+ ${rows.map(({stage,games})=>`<div data-round-panel="${esc(stage)}" hidden>${split?section(games.filter(m=>!isB(m)),'Seri A')+section(games.filter(isB),'Seri B'):section(games,esc(knockoutLabel(stage)))}</div>`).join('')}`
+}
+
 function schedule(c,tab,fixtures){
  const groups=c.groups.slice()
- if(tab==='matches'&&c.matches.some(m=>m.stage!=='group'))groups.push({id:null,name:'Knockout'})
+ if(tab==='matches'&&c.bracket.length)groups.push({id:null,name:'Knockout'})
  if(!groups.length)return '<p class="gc-empty">Chưa chia bảng cho nội dung này.</p>'
  return `<div class="gc-filters">${groups.map(g=>`<button data-group-choice="${esc(g.id||'ko')}">${esc(g.id?label(g):g.name)}</button>`).join('')}</div>`+
  groups.map((g,i)=>{
+  if(!g.id)return `<section data-group-panel="ko" class="gc-panel" hidden><h2>Knockout</h2>${fixtures[i]}</section>`
   const rows=c.standings.find(s=>s.group.id===g.id)?.rows||[]
   const games=c.matches.filter(m=>g.id?m.group_id===g.id:m.stage!=='group')
   const courts=[...new Set(games.map(m=>m.court_number).filter(Boolean))].sort((a,b)=>a-b)
@@ -46,7 +74,7 @@ export function cupView({c,events,event,tab,tabs,poster,signup,date,content,fixt
  </main><div id="modal"></div>`
 }
 
-export function bindCup(previous){
+export function bindCup(previous,previousRound){
  const root=document.querySelector('.guest-cup')
  const picker=root.querySelector('details')
  root.addEventListener('click',e=>{if(!picker.contains(e.target))picker.open=false})
@@ -58,6 +86,13 @@ export function bindCup(previous){
  }
  buttons.forEach(b=>b.onclick=()=>select(b.dataset.groupChoice))
  select((buttons.find(b=>b.dataset.groupChoice===previous)||buttons[0])?.dataset.groupChoice)
+ const rounds=[...root.querySelectorAll('[data-round]')]
+ function selectRound(stage){
+  rounds.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.round===stage)))
+  root.querySelectorAll('[data-round-panel]').forEach(p=>p.hidden=p.dataset.roundPanel!==stage)
+ }
+ rounds.forEach(b=>b.onclick=()=>selectRound(b.dataset.round))
+ if(rounds.length)selectRound(rounds.some(b=>b.dataset.round===previousRound)?previousRound:root.querySelector('.gc-rounds').dataset.initial)
  const bar=root.querySelector('.gc-tabs'),active=bar.querySelector('[aria-current]')
  if(active)bar.scrollLeft=active.offsetLeft-(bar.clientWidth-active.offsetWidth)/2
 }

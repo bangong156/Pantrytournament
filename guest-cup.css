@@ -63,3 +63,9 @@ body:has(.guest-cup){background:#f6faf8}
 .gc-picker summary,.gc-picker button,.gc-tabs button,.gc-filters button{-webkit-tap-highlight-color:transparent}
 .guest-cup .gc-content .public-hub-match-list:empty{display:none}
 @media(max-width:600px){.guest-cup .public-hub-match-card{grid-template-columns:40px minmax(0,1fr) 64px}}
+.guest-cup .gc-rounds{gap:6px;margin:12px 0}
+.guest-cup .gc-rounds button{padding:8px 12px;font-size:13px;min-height:39px}
+.guest-cup .gc-rounds button[aria-pressed=true]{background:var(--moss);color:#fff}
+.guest-cup .gc-progress{font-size:14px;margin:16px 4px 8px;color:var(--moss)}
+.gc-wait{display:flex;gap:12px;align-items:center;border:1px dashed #bdcbbb;padding:14px;background:#fff;border-radius:15px;line-height:1.6;font-size:14px;overflow-wrap:anywhere}
+.gc-wait small{font-weight:800;flex:none}

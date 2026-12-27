@@ -25,7 +25,7 @@ import { createClient } from '@supabase/supabase-js'
 import './style.css'
 import './mobile.css'
 import pantryLogo from './assets/the-pantry-logo.png'
-import {cupView,bindCup,showVideoGames} from './guest-cup.js'
+import {cupView,bindCup,showVideoGames,guestRounds} from './guest-cup.js'
 const pantryLogoMarkup=(className)=>`<img class="pantry-logo ${className}" src="${pantryLogo}" alt="The Pantry">`
 const supabase=createClient('https://duuklzzxpegptsarcbqq.supabase.co','sb_publishable_FmGKX67AD3M4QvCuL3dSyg_w0X5vIX9',{global:{fetch:organizerFetch(()=>String(profile?.role||'').toLowerCase(),()=>setTimeout(()=>organizerBlocked(),0))}})
 const app=document.querySelector('#app'); let activeEvent=null, tournamentEvents=[], session=null, profile=null, currentTournament=null, liveTimer=null, liveView=null, liveBusy=false, renderEpoch=0, discoveryTimer=null;
@@ -238,7 +238,7 @@ async function publicTournament(tid,tab='overview',eventId=null,detail=null,rece
   poster:posterUrl(t.id,cupInfo?.poster_path),signup:signupUrl(t.id,cupInfo?.registration_url,signupIds?.has(tid)),
   fixtures,content:publicHubContent(tab,context),summary:summaryText(context.teams,context.groups,context.matches,t.format),
   state:!teamsError&&!matchesError?eventState(context.matches):'',problem:teamsError||groupsError||matchesError||linkError});
- bindCup(previous);
+ bindCup(previous,same?oldCup.querySelector('[data-round][aria-pressed=true]')?.dataset.round:null);
  if(tab==='teams')bindPortraitFallbacks(app);
  bindAwardExports(app,t.name,activeEvent.name,awardSections);
 
@@ -387,10 +387,13 @@ function publicTeamDetail(id,context){
  document.querySelector('#closePublicTeam').onclick=()=>document.querySelector('#modal').innerHTML='';
  document.querySelector('#modal .overlay').onclick=e=>{if(e.target.classList.contains('overlay'))document.querySelector('#modal').innerHTML=''};
 }
-function guestFixtures({groups,matches,teamMap},tab){
+function guestFixtures(context,tab,tree=''){
+ const {groups,matches,teamMap}=context;
  const renderCard=m=>`<article class="public-hub-match-card"><div class="public-hub-match-code"><button class="public-match-link" data-open-match="${esc(m.id)}">${esc(m.match_code)}</button>${courtLabel(m.court_number)?`<small class="public-court">${courtLabel(m.court_number)}</small>`:''}</div><div class="public-hub-match-team">${publicTeamButton(m.team1_id,teamMap[m.team1_id])}</div><div class="public-hub-match-score ${m.status==='playing'?'public-hub-score-live':''}">${m.status==='playing'||m.status==='completed'?`${m.team1_score??0} — ${m.team2_score??0}`:'—'}</div><div class="public-hub-match-team">${publicTeamButton(m.team2_id,teamMap[m.team2_id])}</div><div data-match-state="${esc(m.id)}" data-base-status="${matchStatus(m)}" class="public-hub-match-state ${m.status==='playing'?'public-hub-state-live':''}">${matchStatus(m)}</div><div class="public-video-slot" data-public-video="${esc(m.id)}" data-video-label="${esc(m.match_code)}"></div><div class="public-match-actions"><button class="secondary" data-share-match="${esc(m.id)}">CHIA SẺ TRẬN</button><span data-share-feedback role="status" aria-live="polite"></span></div></article>`;
- const rounds=[...groups,...(matches.some(m=>m.stage!=='group')?[{id:null}]:[])];
+ if(tab==='knockout')return guestRounds(context,renderCard,tree);
+ const rounds=[...groups,...((tab==='matches'?context.bracket.length:matches.some(m=>m.stage!=='group'))?[{id:null}]:[])];
  return rounds.map(group=>{
+  if(!group.id&&tab==='matches')return guestRounds(context,renderCard);
   const games=matches.filter(m=>group.id?m.group_id===group.id:m.stage!=='group');
   if(group.id)games.sort((a,b)=>(a.scheduled_order??Infinity)-(b.scheduled_order??Infinity)||a.match_code.localeCompare(b.match_code));
   return '<div class="public-hub-match-list">'+(games.map(renderCard).join('')||(tab==='video'?'':'<p>Chưa có lịch thi đấu.</p>'))+'</div>';
@@ -409,7 +412,7 @@ function publicHubContent(tab,c){
  })).join('')||'<div class="public-hub-empty">Chưa có đội đăng ký.</div>'}</div>`;
  if(tab==='groups')return `${rosterProblem}<div class="public-hub-group-grid">${groups.map(group=>{const assigned=links.filter(x=>x.group_id===group.id).sort((a,b)=>(teamOrder[a.team_id]??9999)-(teamOrder[b.team_id]??9999));return `<section class="public-hub-group-card"><h2>Bảng ${esc(group.name)}</h2><ol>${assigned.map(link=>`<li><div>${publicTeamButton(link.team_id,teamMap[link.team_id])}</div>${rosterError?'':`<small>${names(link.team_id).map(esc).join(' · ')}</small>`}</li>`).join('')||'<li>Chưa có đội.</li>'}</ol></section>`}).join('')||'<div class="public-hub-empty">Chưa chia bảng.</div>'}</div>`;
 
- if(tab==='knockout')return c.bracket.length?publicBracket(c.bracket,teamMap):'<p>Chưa tạo nhánh Knockout.</p>';
+ if(tab==='knockout')return c.bracket.length?guestFixtures(c,tab,publicBracket(c.bracket,teamMap)):'<p>Chưa tạo nhánh Knockout.</p>';
 
  if(tab==='awards')return c.awardSections.map(awardShowcase).join('');
  return '';
