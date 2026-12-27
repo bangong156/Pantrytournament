@@ -4,5 +4,11 @@
   "webDir": "dist",
   "server": {
     "androidScheme": "https"
+  },
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#F7F8F1",
+    "loggingBehavior": "none",
+    "webContentsDebuggingEnabled": false
   }
 }
