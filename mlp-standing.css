@@ -1,0 +1,32 @@
+.live-standing [data-mlp-roster] summary {
+ display:flex;
+ align-items:center;
+ gap:6px;
+ min-height:34px;
+ cursor:pointer;
+ list-style:none;
+ color:#304525;
+}
+.live-standing [data-mlp-roster] summary::-webkit-details-marker {display:none}
+.live-standing [data-mlp-roster] summary::after {
+ content:"";
+ flex:none;
+ width:6px;
+ height:6px;
+ border:solid currentColor;
+ border-width:0 1.6px 1.6px 0;
+ transform:translateY(-2px) rotate(45deg);
+}
+.live-standing [data-mlp-roster][open] summary::after {transform:translateY(2px) rotate(225deg)}
+.live-standing [data-mlp-roster] div {
+ display:grid;
+ gap:4px;
+ font-size:12px;
+ line-height:1.35;
+ color:#49583e;
+ font-weight:500;
+ text-align:left;
+ white-space:normal;
+ overflow-wrap:anywhere;
+ padding-bottom:6px;
+}
