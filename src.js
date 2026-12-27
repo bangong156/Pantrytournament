@@ -332,12 +332,21 @@ function mlpRatingType(eventName,tournamentName){
  return /\b(hon hop|mixed|mix|nam nu|nu nam)\b/.test(category)?'mixed':'doubles';
 }
 
+// MLP draws save teams in group order, which can differ from their names.
+function mlpTeamNumber(team){
+ return team.name?.trim().match(/^Đội\s+([0-9]+)$/iu)?.[1];
+}
+function rosterOrder(teams,format){
+ if(format!=='mlp'||!teams.every(mlpTeamNumber))return teams;
+ return [...teams].sort((a,b)=>Number(mlpTeamNumber(a))-Number(mlpTeamNumber(b)));
+}
+
 function rosterCard({team,index,format,names,portraits,labels,controls='',rosterError=false,eventName,tournamentName}){
- const number=String(index+1).padStart(2,'0');
+ const number=format==='mlp'?mlpTeamNumber(team):String(index+1).padStart(2,'0');
  const kind=format==='mlp'?'Đội':'Cặp';
  const poster=teamPosterUrl(team.poster_path,team.id);
  const name=team.name?.trim()||names.join(' - ');
- const showName=name&&(format==='mlp'||!names.length||name.replace(/\s+[-–—/]\s+/g,' - ')!==names.join(' - '));
+ const showName=name&&(format==='mlp'?!number:!names.length||name.replace(/\s+[-–—/]\s+/g,' - ')!==names.join(' - '));
  const profiles=names.map((name,i)=>portraits?.[i]?.player_name===name?portraits[i]:null);
  const ratingType=format==='mlp'?mlpRatingType(eventName,tournamentName)
   :profiles.length===2?pairRatingType(profiles[0]?.directory_gender,profiles[1]?.directory_gender):null;
@@ -349,9 +358,9 @@ function rosterCard({team,index,format,names,portraits,labels,controls='',roster
  const content=names.length?rosterMembers(names,profiles,ratings,labels):rosterError?'':'<p class="roster-empty">Chưa có VĐV.</p>';
  return `<article class="roster-card">
   <div class="roster-band">
-   <span class="roster-sequence">${kind} <b>${number}</b></span>
+   <span class="roster-sequence">${kind}${number?` <b>${number}</b>`:''}</span>
    <span class="roster-total">Tổng ${ratingType==='mixed'?'Mixed':ratingType==='doubles'?'Doubles':'điểm'} <b>${rosterPoints(total)}</b></span>
-   ${controls?'':`<button type="button" class="roster-open" data-public-team="${esc(team.id)}" aria-label="Xem ${kind.toLowerCase()} ${number} · ${esc(name)}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>`}
+   ${controls?'':`<button type="button" class="roster-open" data-public-team="${esc(team.id)}" aria-label="Xem ${format==='mlp'?esc(name):`cặp ${number} · ${esc(name)}`}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>`}
   </div>
   ${showName?`<div class="roster-title">${esc(name)}</div>`:''}
   ${poster?`<img class="roster-poster" src="${esc(poster)}" alt="Poster ${esc(name)}" loading="lazy">`:''}
@@ -394,7 +403,7 @@ function publicHubContent(tab,c){
   const completed=matches.filter(m=>m.status==='completed').length;
   return `<section class="public-hub-overview" aria-label="Thống kê nội dung"><div class="public-hub-stats"><div><strong>${teams.length}</strong><span>đội / cặp</span></div><div><strong>${rosterError?'—':c.registeredPlayers??0}</strong><span>VĐV</span></div><div><strong>${groups.length}</strong><span>bảng</span></div><div><strong>${completed} / ${matches.length}</strong><span>trận đã đấu</span></div></div>${rosterProblem}</section>`;
  }
- if(tab==='teams')return `${rosterProblem}<div class="roster-grid">${teams.map((team,index)=>rosterCard({
+ if(tab==='teams')return `${rosterProblem}<div class="roster-grid">${rosterOrder(teams,t.format).map((team,index)=>rosterCard({
   team,index,format:t.format,eventName:c.eventName,tournamentName:t.name,names:names(team.id),portraits:c.portraits?.get(team.id),rosterError
  })).join('')||'<div class="public-hub-empty">Chưa có đội đăng ký.</div>'}</div>`;
  if(tab==='groups')return `${rosterProblem}<div class="public-hub-group-grid">${groups.map(group=>{const assigned=links.filter(x=>x.group_id===group.id).sort((a,b)=>(teamOrder[a.team_id]??9999)-(teamOrder[b.team_id]??9999));return `<section class="public-hub-group-card"><h2>Bảng ${esc(group.name)}</h2><ol>${assigned.map(link=>`<li><div>${publicTeamButton(link.team_id,teamMap[link.team_id])}</div>${rosterError?'':`<small>${names(link.team_id).map(esc).join(' · ')}</small>`}</li>`).join('')||'<li>Chưa có đội.</li>'}</ol></section>`}).join('')||'<div class="public-hub-empty">Chưa chia bảng.</div>'}</div>`;
@@ -1117,7 +1126,7 @@ async function renderTeams(t,teams){
  if(startError)throw startError;
  const isStarted=startState?.is_started===true;
  const mlpDraw=drawConfig?.style==='basic'&&drawConfig.members_per_team===4&&!isStarted;
- const {data:members}=await db.from('team_members').select('team_id,player_id,slot_order').in('team_id',teams.map(x=>x.id).length?teams.map(x=>x.id):['00000000-0000-0000-0000-000000000000']);const pids=[...new Set((members||[]).map(x=>x.player_id))];const {data:players}=pids.length?await supabase.from('players').select('id,full_name').in('id',pids):{data:[]};const pm=Object.fromEntries((players||[]).map(x=>[x.id,x]));const {data:flags}=pids.length?await supabase.from('player_flags').select('*').in('player_id',pids).eq('active',true):{data:[]};const fm={};(flags||[]).forEach(f=>(fm[f.player_id]??=[]).push(f));if(epoch!==renderEpoch)return;document.querySelector('#workcontent').innerHTML=`<small>VĐV / ĐỘI</small><h1>${esc(t.name)}</h1><div class="panel"><div class="toolbar"><button id="toggleEventStart" class="${isStarted?'danger':'secondary'}">${isStarted?'⏸ GIẢI ĐANG BẮT ĐẦU · TẮT':'▶ BẮT ĐẦU GIẢI'}</button><button id="addTeam">＋ Thêm đội</button>${(t.format!=='mlp'||mlpDraw)&&canOperate(t.id)?'<button class="secondary" id="blindDraw">Xé Túi Mù</button>':''}<button class="secondary" id="goImport">Import thêm Excel</button>${teams.length?`<button class="danger" id="clearAllTeams" ${isStarted?'disabled title="Giải đã bắt đầu"':''}>Xóa tất cả đội</button>`:''}</div><div class="roster-paste"><h3>Dán danh sách đội / VĐV</h3><p>${t.format==='mlp'?'Mỗi dòng: Tên đội [Tab] VĐV 1 [Tab] VĐV 2... (theo số thành viên MLP).':'Mỗi dòng một cặp: Nguyễn Văn A - Trần Văn B. Hoặc dán 2 cột từ Excel (cách nhau bằng Tab).'}</p><textarea id="pasteRoster" rows="6" placeholder="${t.format==='mlp'?'Đội A\\tVĐV 1\\tVĐV 2\\tVĐV 3\\tVĐV 4':'Nguyễn Văn A - Trần Văn B\\nLê Văn C - Phạm Văn D'}"></textarea><div class="roster-paste-actions"><button id="pastePreview">Xem trước danh sách</button></div><div id="pasteResult" role="status"></div></div><div class="roster-grid">${teams.map((team,i)=>{
+ const {data:members}=await db.from('team_members').select('team_id,player_id,slot_order').in('team_id',teams.map(x=>x.id).length?teams.map(x=>x.id):['00000000-0000-0000-0000-000000000000']);const pids=[...new Set((members||[]).map(x=>x.player_id))];const {data:players}=pids.length?await supabase.from('players').select('id,full_name').in('id',pids):{data:[]};const pm=Object.fromEntries((players||[]).map(x=>[x.id,x]));const {data:flags}=pids.length?await supabase.from('player_flags').select('*').in('player_id',pids).eq('active',true):{data:[]};const fm={};(flags||[]).forEach(f=>(fm[f.player_id]??=[]).push(f));if(epoch!==renderEpoch)return;document.querySelector('#workcontent').innerHTML=`<small>VĐV / ĐỘI</small><h1>${esc(t.name)}</h1><div class="panel"><div class="toolbar"><button id="toggleEventStart" class="${isStarted?'danger':'secondary'}">${isStarted?'⏸ GIẢI ĐANG BẮT ĐẦU · TẮT':'▶ BẮT ĐẦU GIẢI'}</button><button id="addTeam">＋ Thêm đội</button>${(t.format!=='mlp'||mlpDraw)&&canOperate(t.id)?'<button class="secondary" id="blindDraw">Xé Túi Mù</button>':''}<button class="secondary" id="goImport">Import thêm Excel</button>${teams.length?`<button class="danger" id="clearAllTeams" ${isStarted?'disabled title="Giải đã bắt đầu"':''}>Xóa tất cả đội</button>`:''}</div><div class="roster-paste"><h3>Dán danh sách đội / VĐV</h3><p>${t.format==='mlp'?'Mỗi dòng: Tên đội [Tab] VĐV 1 [Tab] VĐV 2... (theo số thành viên MLP).':'Mỗi dòng một cặp: Nguyễn Văn A - Trần Văn B. Hoặc dán 2 cột từ Excel (cách nhau bằng Tab).'}</p><textarea id="pasteRoster" rows="6" placeholder="${t.format==='mlp'?'Đội A\\tVĐV 1\\tVĐV 2\\tVĐV 3\\tVĐV 4':'Nguyễn Văn A - Trần Văn B\\nLê Văn C - Phạm Văn D'}"></textarea><div class="roster-paste-actions"><button id="pastePreview">Xem trước danh sách</button></div><div id="pasteResult" role="status"></div></div><div class="roster-grid">${rosterOrder(teams,t.format).map((team,i)=>{
   const ms=(members||[]).filter(m=>m.team_id===team.id).sort((a,b)=>a.slot_order-b.slot_order);
   const names=ms.map(m=>pm[m.player_id]?.full_name||'');
   const labels=ms.map(m=>{let fs=fm[m.player_id]||[];return `${esc(pm[m.player_id]?.full_name||'')} ${fs.map(f=>`<span class="badge flag-${f.level}" title="${esc(f.note)}">${f.level==='out_of_level'?'OUT TRÌNH':f.level==='warning'?'CẢNH BÁO':'THEO DÕI'}</span>`).join(' ')}`});
