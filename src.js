@@ -180,7 +180,7 @@ async function publicTournamentInfo(tid){
  document.querySelector('#infoShare').onclick=async()=>{const feedback=document.querySelector('#infoShareFeedback');try{feedback.textContent=await shareTournament(t.id,t.name)}catch{feedback.textContent='Không thể chia sẻ liên kết. Vui lòng thử lại.'}};
 }
 function teamPosterUrl(path,teamId){return typeof path==='string'&&path.startsWith(teamId+'/')&&/^[a-f0-9-]{36}\/[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp)$/.test(path)?supabase.storage.from('pantry-team-posters').getPublicUrl(path).data.publicUrl:null}
-async function publicTournament(tid,tab='overview',eventId=null,detail=null,recent=null){
+async function publicTournament(tid,tab='matches',eventId=null,detail=null,recent=null){
  stopLive();const epoch=++renderEpoch;
  // Only reuse a successful snapshot for rapid tab clicks in this same event.
  const cached=recent && recent.tid===tid && recent.eventId===eventId && Date.now()-recent.time<10000 ? recent : null;
@@ -220,8 +220,8 @@ async function publicTournament(tid,tab='overview',eventId=null,detail=null,rece
  const [podium,seriesBPodium]=eventPodiums(matches||[],teams||[],members,awards||[]);
  const displayedAwards=podium.length?podium:awards||[];
  const consolationEvent=tournamentEvents.find(event=>event.consolation_of===db.event.id);
- const tabs=[['overview','Tổng quan'],['teams','VĐV / Đội'],['groups','Chia bảng'],['matches','Trận đấu'],['standings','BXH'],['knockout','Knockout'],['info','Thông tin giải'],...(displayedAwards.length||seriesBPodium.length||activeEvent.knockout_series||activeEvent.consolation_of||consolationEvent?[['awards','Vinh danh']]:[])];
- if(tab!=='video'&&!tabs.some(x=>x[0]===tab))tab='overview';
+ const tabs=[['matches','Trận đấu'],['overview','Tổng quan'],['teams','VĐV / Đội'],['groups','Chia bảng'],['knockout','Knockout'],['info','Thông tin giải'],...(displayedAwards.length||seriesBPodium.length||activeEvent.knockout_series||activeEvent.consolation_of||consolationEvent?[['awards','Vinh danh']]:[])];
+ if(tab!=='video'&&!tabs.some(x=>x[0]===tab))tab='matches';
  const awardSections=tab==='awards'
   ? eventAwardSections(activeEvent,displayedAwards,seriesBPodium,await loadConsolationAwards(consolationEvent))
   : [];
@@ -251,7 +251,7 @@ async function publicTournament(tid,tab='overview',eventId=null,detail=null,rece
  document.querySelectorAll('[data-public-tab]').forEach(button=>button.onclick=()=>button.dataset.publicTab==='info'?publicTournamentInfo(tid):publicTournament(tid,button.dataset.publicTab,db.event.id,null,snapshot));
  document.querySelectorAll('[data-public-team]').forEach(button=>button.onclick=()=>publicTournament(tid,'teams',db.event.id,{team:button.dataset.publicTeam}));
  bindPublicMatchActions(tid,db.event.id,tournament.name);
- if(['overview','matches','standings','knockout'].includes(tab))startLive(`public:${tid}:${tab}`,()=>publicTournament(tid,tab,db.event.id),cached?Math.max(1000,15000-(Date.now()-cached.time)):15000);
+ if(['overview','matches','knockout'].includes(tab))startLive(`public:${tid}:${tab}`,()=>publicTournament(tid,tab,db.event.id),cached?Math.max(1000,15000-(Date.now()-cached.time)):15000);
  const renderNext=(streams=[],failed=false)=>{
   showVideoGames(streams,failed);
   const host=document.querySelector('#spectatorNext');if(!host)return;
@@ -270,7 +270,7 @@ async function openPublicLink(search){
  const route=publicRoute(search);
  if(route.invalid)return publicLinkError(route.tournament);
  if(route.match||route.team)return publicTournament(route.tournament,'matches',route.event,{match:route.match,team:route.team});
- return route.info?publicTournamentInfo(route.tournament):publicTournament(route.tournament,'overview',route.event);
+ return route.info?publicTournamentInfo(route.tournament):publicTournament(route.tournament,'matches',route.event);
 }
 function bindPublicMatchActions(tid,eventId,title){
  bindPublicKnockoutReferee(supabase,eventId,()=>publicTournament(tid,'knockout',eventId));

@@ -69,8 +69,8 @@ export function cupView({c,events,event,tab,tabs,poster,signup,date,content,fixt
  <details class="gc-picker"><summary><span><small>Nội dung thi đấu</small>${esc(event.name)}${event.start_time?' · '+esc(event.start_time.slice(0,5)):''}</span><i></i></summary><div>${menu}</div></details>
  ${problem?'<p role="alert">Chưa tải được tiến độ thi đấu.</p>':''}
  ${tab==='overview'?`<p class="gc-summary">${esc(summary)}<span data-live-count></span></p>${signup?`<a class="gc-signup" href="${esc(signup)}">Đăng ký giải →</a>`:''}<div id="spectatorNext"></div>`:''}
- <div class="gc-content public-hub-view">${tab==='matches'||tab==='standings'?schedule(c,tab,fixtures):tab==='video'?'<h2>Video trực tiếp</h2><p class="gc-empty" id="gc-stream-note">Đang tìm trận phát trực tiếp…</p>'+fixtures.join(''):content}</div>
- <nav class="gc-dock" aria-label="Điều hướng"><button id="publicBack">${icon('home')}Trang chủ</button><button data-public-tab="overview" class="gc-current">${icon('cup')}Giải đấu</button><button data-public-tab="video" aria-label="Xem trực tiếp" class="gc-live">${icon('play')}LIVE</button><a href="/athletes#list">${icon('rank')}Xếp hạng</a><a href="/athletes#register">${icon('person')}Tạo hồ sơ</a></nav>
+ <div class="gc-content public-hub-view">${tab==='matches'?schedule(c,tab,fixtures):tab==='video'?'<h2>Video trực tiếp</h2><p class="gc-empty" id="gc-stream-note">Đang tìm trận phát trực tiếp…</p>'+fixtures.join(''):content}</div>
+ <nav class="gc-dock" aria-label="Điều hướng"><button id="publicBack">${icon('home')}Trang chủ</button><button data-public-tab="matches" class="gc-current">${icon('cup')}Giải đấu</button><button data-public-tab="video" aria-label="Xem trực tiếp" class="gc-live">${icon('play')}LIVE</button><a href="/athletes#list">${icon('rank')}Xếp hạng</a><a href="/athletes#register">${icon('person')}Tạo hồ sơ</a></nav>
  </main><div id="modal"></div>`
 }
 
