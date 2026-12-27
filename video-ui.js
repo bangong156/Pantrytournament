@@ -1,3 +1,4 @@
+import {siteFetch as fetch, siteOrigin} from './platform.js';
 import QRCode from 'qrcode';
 import './video.css';
 import {competitionClient} from './event-scope.js';
@@ -24,8 +25,8 @@ export async function showBroadcasterQR(supabase,matchId){
       result=await post('video-create',{match_id:matchId},session.access_token);
       invitations.set(matchId,result);
     }
-    const url=new URL(result.broadcaster_url,location.origin);
-    if(url.origin!==location.origin)throw new Error('Liên kết LIVE không hợp lệ.');
+    const url=new URL(result.broadcaster_url,siteOrigin());
+    if(url.origin!==siteOrigin())throw new Error('Liên kết LIVE không hợp lệ.');
     const canvas=panel.querySelector('canvas');
     await QRCode.toCanvas(canvas,url.href,{width:280,margin:2});
     canvas.hidden=false;

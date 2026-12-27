@@ -1,3 +1,4 @@
+import {siteFetch as fetch} from './platform.js';
 import { accountLogin } from './account-login.js';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
 const date=value=>new Date(value).toLocaleString('vi-VN');

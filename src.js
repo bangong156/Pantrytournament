@@ -1,3 +1,4 @@
+import {device} from './platform.js';
 import {mountPosters} from './guest-posters.js'
 import './registration.css';
 import './mlp-draw.css';
@@ -109,7 +110,9 @@ async function getOrCreatePlayer(fullName, gender=null){
   if(error) throw error;
   return data;
 }
-async function boot(){if(new URLSearchParams(location.search).has('broadcaster')){const {renderBroadcaster}=await import('./video-ui.js');return renderBroadcaster(app,supabase)}const linked=linkedTournament(location.search);if(linked){const params=new URLSearchParams(location.search);if(['event','match','team'].some(key=>params.has(key)))return openPublicLink(location.search);return params.get('view')==='info'?publicTournamentInfo(linked):publicTournament(linked);}({data:{session}}=await supabase.auth.getSession()); if(session){const {data}=await supabase.from('profiles').select('*').eq('id',session.user.id).single();profile=data;return render()}if(await restoreRefereeSession())return;render()}
+async function boot(){
+ if(typeof device!=='undefined')device.watch?.(supabase);
+ if(new URLSearchParams(location.search).has('broadcaster')){const {renderBroadcaster}=await import('./video-ui.js');return renderBroadcaster(app,supabase)}const linked=linkedTournament(location.search);if(linked){const params=new URLSearchParams(location.search);if(['event','match','team'].some(key=>params.has(key)))return openPublicLink(location.search);return params.get('view')==='info'?publicTournamentInfo(linked):publicTournament(linked);}if(typeof device!=='undefined'&&device.wantsDashboard?.())return publicDashboard();({data:{session}}=await supabase.auth.getSession()); if(session){const {data}=await supabase.from('profiles').select('*').eq('id',session.user.id).single();profile=data;return render()}if(await restoreRefereeSession())return;render()}
 function render(){syncBudgetAccess(session);if(!session)return publicDashboard(); dashboard()}
 
 const vietnamToday=()=>{const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));return `${parts.year}-${parts.month}-${parts.day}`};
@@ -120,6 +123,7 @@ const eventType=t=>t.event_type==='minigame'?'MINIGAME':'GIẢI ĐẤU';
 const eventFormat=t=>t.format==='mlp'?'Đồng đội / MLP':'Đánh đôi';
 const posterSelection={}
 async function publicDashboard(){
+ const section=typeof device!=='undefined'&&device.section?.();
  if(typeof history!=='undefined')history.replaceState(null,'',location.pathname);
  stopLive();const epoch=++renderEpoch;
  const [{data:t,error},openIds]=await Promise.all([
@@ -134,6 +138,13 @@ async function publicDashboard(){
  const posterMap=new Map((posters||[]).map(x=>[x.tournament_id,x]));
  (t||[]).forEach(x=>{const info=posterMap.get(x.id);x.signupOpen=openIds.has(x.id);x.poster_path=info?.poster_path||null;x.registration_url=info?.registration_url||null});
  const today=vietnamToday(),all=t||[],live=all.filter(x=>eventCategory(x.start_date,today)==='live').sort((a,b)=>a.name.localeCompare(b.name,'vi')||a.id.localeCompare(b.id)),upcoming=all.filter(x=>eventCategory(x.start_date,today)==='upcoming').sort((a,b)=>eventDate(a.start_date).localeCompare(eventDate(b.start_date))||a.name.localeCompare(b.name,'vi')),completed=all.filter(x=>eventCategory(x.start_date,today)==='completed').sort((a,b)=>eventDate(b.start_date).localeCompare(eventDate(a.start_date))||a.name.localeCompare(b.name,'vi'));
+ if(section&&device.home){
+  device.home({section,app,live,upcoming,completed,posterUrl,signupUrl,today,
+   open:publicTournament,info:publicTournamentInfo,login,refresh:publicDashboard,
+   loadVideo:onUpdate=>mountHomepageVideo(supabase,onUpdate)});
+  discoveryTimer=setInterval(()=>{if(vietnamToday()!==today)publicDashboard()},60000);
+  return;
+ }
  app.innerHTML=`<header class="public-header public-home-header"><div class="pantry-header-brand">${pantryLogoMarkup('pantry-logo-public')}<span>Tournament</span></div><div class="homepage-guide-actions" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end"><button class="ghost" id="adminLogin">Admin / Staff</button></div></header><main class="wrap discovery-home"><section id="homepageLive" class="discovery-live-section" aria-label="Đang LIVE" hidden><h2>🔴 ĐANG LIVE</h2><div class="discovery-grid"></div></section><section class="gp" aria-label="Giải đấu The Pantry"></section></main><div id="modal"></div>`;
  mountHomepageVideo(supabase);
  document.querySelector('#adminLogin').onclick=login;
@@ -219,6 +230,7 @@ async function publicTournament(tid,tab='overview',eventId=null,detail=null,rece
  const displayedAwards=podium.length?podium:awards||[];
  const consolationEvent=tournamentEvents.find(event=>event.consolation_of===db.event.id);
  const tabs=[['overview','Tổng quan'],['teams','VĐV / Đội'],['groups','Chia bảng'],['matches','Trận đấu'],['standings','BXH'],['knockout','Knockout'],['info','Thông tin giải'],...(displayedAwards.length||seriesBPodium.length||activeEvent.knockout_series||activeEvent.consolation_of||consolationEvent?[['awards','Vinh danh']]:[])];
+ if(typeof device!=='undefined'&&device.cup)tabs.splice(1,0,['video','LIVE']);
  if(tab!=='video'&&!tabs.some(x=>x[0]===tab))tab='overview';
  const awardSections=tab==='awards'
   ? eventAwardSections(activeEvent,displayedAwards,seriesBPodium,await loadConsolationAwards(consolationEvent))
@@ -237,6 +249,7 @@ async function publicTournament(tid,tab='overview',eventId=null,detail=null,rece
   fixtures,content:publicHubContent(tab,context),summary:summaryText(context.teams,context.groups,context.matches,t.format),
   state:!teamsError&&!matchesError?eventState(context.matches):'',problem:teamsError||groupsError||matchesError||linkError});
  bindCup(previous);
+ device.cup?.({root:app.querySelector('.guest-cup'),tournament:t,event:activeEvent,tab});
  if(tab==='teams')bindPortraitFallbacks(app);
  bindAwardExports(app,t.name,activeEvent.name,awardSections);
 
@@ -289,6 +302,7 @@ async function renderPublicDetail(tournament,event,detail,epoch){
  if(epoch!==renderEpoch)return;
  app.innerHTML=`<main class="wrap spectator-detail">${spectatorDetail({tournament,event,...data,matchId:detail.match,teamId:detail.team})}</main><div id="modal"></div>`;
  bindPublicMatchActions(tournament.id,event.id,tournament.name+' · '+event.name);
+ device.journey?.({root:app.querySelector('.spectator-detail'),tournament,event,teamId:detail.team,teams:data.teams});
  startLive(`public:${tournament.id}:${event.id}:detail`,()=>publicTournament(tournament.id,'matches',event.id,detail));
  mountPublicVideo({tournament_id:tournament.id,event_id:event.id},undefined,supabase);
 }
@@ -568,7 +582,9 @@ function renderScoreboard(tid,token,state,message='',pulseTeam=0){
   const {data,error}=await supabase.rpc('referee_live_adjust',{p_session_token:token,p_match_id:state.match_id,p_team:+b.dataset.scoreTeam,p_delta:+b.dataset.scoreDelta,p_expected_version:state.version,p_expected_team1_score:s1,p_expected_team2_score:s2,p_action_id:crypto.randomUUID()});
   if(error){if(await refereeWriteError(tid,token,error))return loadScoreboard(tid,token,state.match_id);return}
   if(!data||typeof data.can_control!=='boolean')return loadScoreboard(tid,token,state.match_id);
-  if(!data.stale&&data[`team${b.dataset.scoreTeam}_score`]!==state[`team${b.dataset.scoreTeam}_score`]&&navigator.vibrate)navigator.vibrate(10);
+  if(!data.stale&&data[`team${b.dataset.scoreTeam}_score`]!==state[`team${b.dataset.scoreTeam}_score`]){
+   if(device.scored)device.scored();else navigator.vibrate?.(10);
+  }
   renderScoreboard(tid,token,data,data.stale?'Điểm đã đổi trên thiết bị khác. Kiểm tra rồi bấm lại.':'Đã lưu điểm',data.stale?0:+b.dataset.scoreTeam);
  });
  if(ready)document.querySelector('#finishLive').onclick=()=>{

@@ -1,3 +1,4 @@
+import {device} from './platform.js';
 import './registration.css';
 import {duplicate,fmt} from './registration-tools.js';
 import './athlete-workspace.css';
@@ -6,6 +7,7 @@ import {createPhAthleteDirectory,bindPortraitZoom} from './ph-athlete-directory.
 import { loginEmail } from './account-login.js';
 import {createClient} from '@supabase/supabase-js';
 const db=createClient('https://duuklzzxpegptsarcbqq.supabase.co','sb_publishable_FmGKX67AD3M4QvCuL3dSyg_w0X5vIX9');
+device.watch?.(db);
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
 let linkedDirectory=new Map();

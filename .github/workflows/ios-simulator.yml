@@ -21,7 +21,7 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - run: npm run ios:sync
+      - run: npm run ios:check
       - name: Validate iOS assets
         run: |
           plutil -lint ios/App/App/Info.plist
@@ -33,10 +33,32 @@ jobs:
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/Derived" \
             CODE_SIGNING_ALLOWED=NO build | tee "$RUNNER_TEMP/build.log" | tail -60
-          ditto -c -k --keepParent "$RUNNER_TEMP/Derived/Build/Products/Debug-iphonesimulator/App.app" "$RUNNER_TEMP/Giaipantry-Simulator.zip"
+      - name: Install, launch and verify the JavaScript to Swift bridge
+        run: |
+          mkdir -p "$RUNNER_TEMP/Giaipantry"
+          ditto "$RUNNER_TEMP/Derived/Build/Products/Debug-iphonesimulator/App.app" "$RUNNER_TEMP/Giaipantry/App.app"
+          cp ios-client/Chay-Giaipantry.command "$RUNNER_TEMP/Giaipantry/"
+          "$RUNNER_TEMP/Giaipantry/Chay-Giaipantry.command" --verify
+          ditto -c -k --keepParent "$RUNNER_TEMP/Giaipantry" "$RUNNER_TEMP/Giaipantry-Simulator.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: Giaipantry-Simulator
           path: ${{ runner.temp }}/Giaipantry-Simulator.zip
           retention-days: 7
           if-no-files-found: error
+  webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:ios
+      - run: npx playwright install --with-deps webkit
+      - name: Test the iPhone experience with isolated fixtures
+        run: GP_ENGINE=webkit node ios-client/smoke.mjs

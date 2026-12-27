@@ -1,0 +1,121 @@
+/* Phone chrome is bundled by the iOS Vite entry point only. */
+html[data-iphone] {
+  --paper:#f7f8f1;--ink:#1c2e22;--moss:#354e2e;--lime:#e1f59e;--muted:#647064;--line:#dfe4d8;
+  --safe:env(safe-area-inset-top,0px);--foot:env(safe-area-inset-bottom,0px);
+  --gutter:max(17px,env(safe-area-inset-left),env(safe-area-inset-right));
+  color-scheme:light;scroll-padding-top:calc(14px + var(--safe));scroll-padding-bottom:calc(78px + var(--foot));
+  -webkit-text-size-adjust:100%;background:var(--paper)
+}
+html[data-iphone] body {font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:var(--ink);background:var(--paper);margin:0;padding:var(--safe) 0 calc(78px + var(--foot));min-height:100dvh}
+[data-iphone] :is(input,textarea,select):not([type=checkbox],[type=radio]){font-size:16px!important}
+[data-iphone] :is(button,a,summary){touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+[data-iphone] #homepageGuide,[data-iphone] .guest-cup .gc-dock,[data-iphone] [hidden].ip-offline,.ip-main [hidden]{display:none!important}
+body:has(.scorekeeper-shell,.referee-page,.broadcaster,.login,.workspace,.sidebar,.dashboard,.overlay,dialog[open],[data-public-ko-score])> :is(.ip-dock,.ip-alerts),
+body:has(input:focus,textarea:focus,select:focus)>.ip-dock{display:none!important}
+[data-iphone] .ip-main {padding:6px var(--gutter) 26px;max-width:670px;margin:auto;overflow-wrap:anywhere}
+[data-iphone] :is(.ip-main,.ip-sheet,.ip-dock,.ip-alerts,.ip-follow,.gc-tools) :is(button,a):is([class^=ip-],.ip-call > *) {
+  text-decoration:none;line-height:1.28;letter-spacing:normal;box-shadow:none;text-transform:none;margin:0;
+  border:0;width:auto;min-width:0;min-height:44px;display:flex;align-items:center;justify-content:center;
+  background:none;border-radius:0;color:var(--ink);gap:6px;font-size:14px;font-weight:650;padding:0
+}
+[data-iphone] :is(.ip-main,.ip-sheet) :is(button,a):active{opacity:.68}
+[data-iphone] :is(.ip-main,.ip-dock,.ip-sheet) svg{flex-shrink:0}
+[data-iphone] .ip-line {display:flex;align-items:center;gap:13px;justify-content:space-between}
+[data-iphone] .ip-top {min-height:50px}
+.ip-top>img{width:76px;height:auto;display:block;mix-blend-mode:multiply}
+.ip-top .ip-day{margin-right:auto;padding-left:13px;border-left:1px solid #cdd6c7;color:#5a6959;font-size:12px;line-height:1.65;font-weight:580}
+.ip-day::first-letter{text-transform:uppercase}
+[data-iphone] :is(.ip-main,.ip-sheet) button.ip-circle {width:44px;height:44px;border:1px solid var(--line);background:white;border-radius:50%}
+.ip-main .ip-heading {margin:14px 0}
+[data-iphone] .ip-heading h1{letter-spacing:-.046em;font-weight:800;text-transform:none;line-height:1.15;font-size:clamp(29px,8.5vw,38px);color:var(--ink);margin:0}
+[data-iphone] .ip-heading button.ip-circle{border:none;background:transparent}
+.ip-heading button svg{width:19px}
+.ip-main .ip-hint{margin:0 0 16px;font-size:14px;line-height:1.5;color:var(--muted)}
+.ip-main .ip-search{display:flex;align-items:center;gap:10px;border-radius:15px;padding:0 14px;background:#e9ede4;color:#64725f;min-height:46px;margin:0}
+.ip-search svg{width:19px}
+[data-iphone] .ip-main .ip-search input{padding:0;box-shadow:none;border:none;background:transparent;min-height:44px;margin:0;color:var(--ink);outline-offset:3px;flex:1;min-width:0}
+.ip-main .ip-segments{display:flex;gap:5px;margin:12px 0 15px;overflow-x:auto;scrollbar-width:none}
+[data-iphone] .ip-main .ip-segments .ip-segment{flex:1 0 auto;white-space:nowrap;min-height:44px;border-radius:100px;font-size:clamp(12px,3.25vw,15px);padding:0 6px;color:var(--muted);border:1px solid transparent}
+[data-iphone] .ip-main .ip-segment[aria-pressed=true]{background:var(--ink);color:white}
+.ip-main .ip-feature{background:linear-gradient(122deg,#344e31 0,#1e3526 72%);border-radius:23px;color:white;display:grid;grid-template-columns:minmax(0,1.17fr) minmax(0,1fr);column-gap:12px;padding:16px 16px 4px;box-shadow:0 7px 16px #23312410}
+.ip-feature .ip-feature-info {display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:2px}
+.ip-feature .ip-chip{color:var(--lime);font-size:11px;font-weight:780;letter-spacing:.085em;text-transform:uppercase;display:flex;gap:7px;align-items:center}
+.ip-feature .ip-chip:before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}
+[data-iphone] .ip-feature .ip-feature-info h2{font-size:clamp(21px,5.7vw,30px);color:white;line-height:1.14;letter-spacing:-.035em;margin:12px 0 9px;text-transform:none;word-break:normal}
+.ip-feature .ip-feature-info p,.ip-feature .ip-feature-info strong{line-height:1.6;font-size:clamp(11.5px,3.1vw,14px);letter-spacing:0;margin:0;color:#e0e7d8}
+.ip-feature .ip-feature-info strong{color:#fff;font-weight:600}
+[data-iphone] .ip-feature .ip-feature-info button.ip-action {color:#23381d;background:var(--lime);font-size:14px;font-weight:770;border-radius:12px;gap:10px;margin-top:16px;padding:0 15px}
+.ip-action svg,.ip-register svg{width:17px}
+[data-iphone] .ip-main .ip-feature button.ip-poster{position:relative;align-self:center;width:100%;aspect-ratio:3/4;background:#192e22;overflow:hidden;color:#a6bc8d;border-radius:13px;border:1px solid #ffffff20}
+.ip-poster svg{width:52%;height:auto;transform:rotate(-24deg)}
+.ip-poster .ip-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.ip-feature .ip-utilities{grid-column:1/-1;display:flex;gap:5px;align-items:center;margin-top:14px;border-top:1px solid #ffffff30;padding-top:3px}
+[data-iphone] .ip-feature .ip-utilities :is(button.ip-save,button.ip-about,a.ip-register){color:#f5faee;font-size:13px}
+[data-iphone] .ip-feature .ip-utilities a.ip-register{margin-left:auto;color:var(--lime)}
+[data-iphone] .ip-feature .ip-utilities .ip-save{margin-left:-9px}
+[data-iphone] .ip-main h2.ip-heading-small{margin:24px 0 10px;font-size:18px;letter-spacing:-.02em;text-transform:none;font-weight:750;color:var(--ink)}
+.ip-row,.ip-watched{background:white;border:1px solid #e0e6da;border-radius:17px;display:flex;align-items:center;flex-wrap:wrap;margin:9px 0;padding:10px}
+[data-iphone] .ip-main .ip-row button.ip-event{flex:1;gap:12px;justify-content:flex-start;text-align:left;padding:2px 0 2px 2px}
+.ip-event>svg{width:17px;color:#8c988a}
+.ip-row .ip-stamp{background:#edf1e6;color:var(--moss);display:flex;flex-direction:column;border-radius:12px;align-items:center;justify-content:center;min-width:49px;height:52px}
+.ip-stamp.is-today{background:var(--lime)}
+.ip-stamp strong{font-size:21px;line-height:1.12;letter-spacing:-.04em}
+.ip-stamp small{font-size:9px;letter-spacing:.02em;font-weight:750}
+.ip-main .ip-row .ip-name,.ip-main .ip-watched a.ip-name{display:flex;flex:1;flex-direction:column;gap:4px;align-items:flex-start;min-width:0}
+.ip-name b{font-size:15px;color:var(--ink);letter-spacing:-.015em}
+.ip-name small{font-size:12px;color:var(--muted);font-weight:500}
+[data-iphone] .ip-main button.ip-save,[data-iphone] .gc-tools button.ip-save{width:44px;min-width:44px;color:#71846b}
+button.ip-save[aria-pressed=true]>svg{fill:currentColor}
+.ip-main button.ip-save svg{width:20px}
+[data-iphone] .ip-main .ip-row button.ip-save[aria-pressed=true]{color:var(--moss)}
+[data-iphone] .ip-feature .ip-utilities button.ip-save[aria-pressed=true]{color:var(--lime)}
+[data-iphone] :is(.ip-list,.ip-follow) button.ip-remind{flex-basis:100%;background:#ecf2e3;color:#30472d;font-size:13px;border-radius:11px;margin:10px 0 0;padding:0 12px}
+.ip-follow{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.ip-follow small{font-size:12px;color:var(--muted)}
+.ip-remind svg{width:17px}
+.ip-remind[aria-pressed=true]{color:var(--moss)}
+.ip-main .ip-state{margin:8px 0 18px;min-height:200px;display:flex;align-items:center;justify-content:center;flex-direction:column;border:1px solid var(--line);background:#ffffffb0;border-radius:20px;padding:26px 20px;text-align:center;gap:9px;color:var(--muted);font-size:14px;line-height:1.5}
+.ip-state>svg{color:var(--moss);height:33px;width:33px}
+.ip-state strong{color:var(--ink);font-size:17px}
+[data-iphone] .ip-dock{display:flex;position:fixed;z-index:320;bottom:0;left:0;right:0;margin:0;align-items:center;justify-content:space-around;padding:6px max(5px,env(safe-area-inset-right)) calc(6px + var(--foot)) max(5px,env(safe-area-inset-left));border-top:1px solid #dce3d7;background:#fffffff5;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 -5px 19px #27391b08}
+[data-iphone] body .ip-dock a.ip-link{flex-direction:column;gap:5px;flex:1;height:55px;color:#697368;font-size:clamp(10px,2.8vw,12px);font-weight:580}
+[data-iphone] body .ip-dock .ip-link[aria-current]{font-weight:780;color:#243e26}
+[data-iphone] .ip-dock .ip-link[aria-current] svg{background:#e5f2be;padding:4px 14px;border-radius:18px;box-sizing:content-box;margin:-4px 0;stroke-width:2}
+.ip-dock a[data-page=live] svg{color:#c24532}
+[data-iphone] dialog.ip-sheet {background:var(--paper);padding:14px 22px calc(16px + var(--foot));width:min(100%,510px);max-width:none;border:0;border-radius:24px 24px 0 0;top:auto;bottom:0;margin:0 auto;max-height:85dvh;color:var(--ink)}
+.ip-sheet::backdrop{background:#14271f88}
+[data-iphone] .ip-sheet .ip-line h2{font-size:23px;letter-spacing:-.04em;margin:0;text-transform:none}
+[data-iphone] .ip-sheet button.ip-option{justify-content:space-between;width:100%;font-size:16px;padding:16px 0;border-bottom:1px solid var(--line)}
+[data-iphone] .ip-sheet .ip-line{margin-bottom:8px}
+.ip-sheet .ip-option svg{width:17px}
+[data-iphone] .ip-alerts{position:fixed;top:calc(var(--safe) + 6px);left:10px;right:10px;display:grid;gap:8px;z-index:500;pointer-events:none;max-height:40dvh;overflow-y:auto}
+.ip-call{pointer-events:auto;border-radius:16px;background:var(--lime);box-shadow:0 4px 15px #1b320d19;padding:4px 12px;display:flex;align-items:center;justify-content:space-between}
+[data-iphone] .ip-alerts .ip-call button{width:44px}
+.ip-toast,.ip-offline{position:fixed;z-index:501;left:50%;bottom:calc(84px + var(--foot));padding:11px 16px;transform:translateX(-50%);background:#203627;color:white;font-size:14px;line-height:1.4;text-align:center;border-radius:15px;width:max-content;max-width:90vw;pointer-events:none}
+.ip-offline{top:var(--safe);bottom:auto;background:#812f22}
+[data-iphone] .ip-streams .discovery-grid{display:grid;grid-template-columns:1fr;gap:10px}
+[data-iphone] .ip-streams article{border-radius:17px;padding:16px;background:white}
+[data-iphone] .ip-streams h3{font-size:18px}
+[data-iphone] .guest-cup{padding-bottom:16px}
+[data-iphone] .guest-cup .gc-top{flex-wrap:wrap;margin-bottom:6px;gap:6px}
+[data-iphone] .guest-cup .gc-tools{gap:5px;justify-content:flex-end;margin-left:auto}
+[data-iphone] .guest-cup .gc-tools button{height:44px}
+[data-iphone] .gc-tools button.ip-save{background:#e6eed9;border-radius:13px}
+[data-iphone] .gc-content .ip-all-live{display:block;color:var(--moss);font-size:14px;margin:8px 0 20px}
+[data-iphone] .athletes-page>.wrap{padding-top:8px}
+[data-iphone] .athletes-page>.wrap>header{display:none}
+[data-iphone] .athletes-page>.wrap>h1{font-size:24px;text-transform:none;letter-spacing:-.04em}
+[data-iphone] .athletes-page>.wrap>.tabs{align-items:stretch;display:grid;grid-template-columns:1fr 1fr}
+[data-iphone] .athletes-page>.wrap>.tabs button{min-height:44px;font-size:13px}
+[data-iphone] .athletes-page .ph-filters{display:grid;grid-template-columns:1fr 1.4fr}
+[data-iphone] .ph-filters .ph-search{grid-column:1/-1}
+[data-iphone] .ph-filters :is(label,select,input){min-width:0;width:100%}
+[data-iphone] :is(.public-header,.ref-header,.scorekeeper-header){top:var(--safe)}
+[data-iphone] .overlay{padding-top:calc(10px + var(--safe));padding-bottom:calc(10px + var(--foot))}
+[data-iphone] .overlay .modal,[data-iphone] dialog:not(.ip-sheet){max-height:calc(100dvh - 26px - var(--safe) - var(--foot))}
+[data-iphone] .scorekeeper-shell{min-height:calc(100dvh - var(--safe) - var(--foot))}
+html[data-iphone] body:has(.referee-page,.scorekeeper-shell,.broadcaster){padding-bottom:var(--foot)}
+@media (orientation:landscape) {
+  [data-iphone] body #app,[data-iphone] .athletes-page>.wrap{padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)}
+  [data-iphone] .ip-main .ip-feature{grid-template-columns:1fr 168px}
+}

@@ -1,3 +1,4 @@
+import {siteFetch as fetch} from './platform.js';
 import './video-playback.css';
 import {competitionClient} from './event-scope.js';
 
@@ -50,7 +51,7 @@ export function mountPublicVideo(scope,onStreams=()=>{},client){
   refresh();
 }
 
-export function mountHomepageVideo(client){
+export function mountHomepageVideo(client, onUpdate=()=>{}){
   stopPublicVideo();
   const section=document.querySelector('#homepageLive'),cards=section.querySelector('.discovery-grid');
   const controller=new AbortController();let timer,closePlayer=()=>{};
@@ -59,7 +60,7 @@ export function mountHomepageVideo(client){
     try{
       const streams=await readStreams({homepage:'1'},controller.signal);
       if(controller.signal.aborted)return;
-      cards.replaceChildren();section.hidden=!streams.length;
+      cards.replaceChildren();section.hidden=!streams.length;onUpdate(streams.length,false);
       for(const stream of streams){
         const card=document.createElement('article');card.className='discovery-card homepage-live-card';
         const add=(tag,text,className)=>{const node=document.createElement(tag);node.textContent=text;if(className)node.className=className;card.append(node);return node;};
@@ -71,7 +72,7 @@ export function mountHomepageVideo(client){
         button.onclick=()=>{closePlayer();closePlayer=openPlayer({tournament_id:stream.tournament_id,event_id:stream.event_id,match_id:stream.match_id},stream.match_code,()=>{card.remove();section.hidden=!cards.children.length;},client);};
         cards.append(card);
       }
-    }catch{if(!controller.signal.aborted){cards.replaceChildren();section.hidden=true;}}
+    }catch{if(!controller.signal.aborted){cards.replaceChildren();section.hidden=true;onUpdate(0,true);}}
     finally{if(!controller.signal.aborted)timer=setTimeout(refresh,10000);}
   };
   refresh();

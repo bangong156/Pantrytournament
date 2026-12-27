@@ -46,6 +46,13 @@ final class CourtDisplayPlugin: CAPPlugin, CAPBridgedPlugin {
         let active = call.getBool("active") ?? false
         DispatchQueue.main.async {
             UIApplication.shared.isIdleTimerDisabled = active && UIApplication.shared.applicationState == .active
+            #if DEBUG && targetEnvironment(simulator)
+            // The launch check succeeds only after the bundled JS calls into Swift.
+            if ProcessInfo.processInfo.arguments.contains("-GPVerifyLaunch") {
+                let ready = FileManager.default.temporaryDirectory.appendingPathComponent("gp-bridge-ready")
+                try? Data("ready".utf8).write(to: ready, options: .atomic)
+            }
+            #endif
             call.resolve()
         }
     }
