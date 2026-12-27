@@ -1,0 +1,6 @@
+.mlp-match-modal .dream-order{padding:10px 12px;background:#edf1e5;border:1px solid #c7d2b7;border-radius:14px;margin:8px 0;color:#2c4022;min-width:0}
+.dream-order summary{cursor:pointer;font-size:15px;font-weight:800;padding:6px 0}
+.dream-grid{display:grid;grid-template-columns:auto repeat(2,minmax(0,1fr));gap:8px 6px;align-items:center;text-align:center;margin-top:12px;overflow-wrap:anywhere;font-size:14px}
+.mlp-match-modal .dream-grid select{width:100%;min-width:0;min-height:44px;padding:6px 2px;font-size:16px;text-overflow:ellipsis}
+.dream-order p{font-size:13px;line-height:1.4;margin:10px 0}
+.dream-order button{width:100%;min-height:44px}
