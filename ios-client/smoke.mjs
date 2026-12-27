@@ -109,6 +109,80 @@ try{
   assert.ok(page.url().includes('registerFor='+id(1)));
   assert.deepEqual(errors,[]);
   console.log('OK registration and all navigation');
+
+  // Exercise the native service calls with simulated permissions and local state.
+  await page.evaluate(()=>localStorage.clear());
+  await page.setViewportSize({width:390,height:844});
+  await page.addInitScript(()=>{
+    window.CapacitorCustomPlatform={name:'ios'};
+    const plugins={App:['addListener','getLaunchUrl'],LocalNotifications:['addListener','getPending','schedule','cancel','checkPermissions','requestPermissions'],Share:['share'],Haptics:['impact','selectionChanged'],CapacitorHttp:['request'],CourtDisplay:['setActive'],Browser:['open']};
+    window.historyLog=[];
+    window.Capacitor={
+      PluginHeaders:Object.entries(plugins).map(([name,methods])=>({name, methods:methods.map(name=>({name,rtype:name==='addListener'?'callback':'promise'}))})),
+      nativeCallback:()=>1,
+      nativePromise:async(plugin,method,options)=>{
+        window.historyLog.push({plugin,method,options});
+        if(method==='request')return {status:200,data:{streams:[]}};
+        if(method==='checkPermissions')return {display:'prompt'};
+        if(method==='requestPermissions')return {display:'granted'};
+        if(method==='getPending')return {notifications:JSON.parse(localStorage.getItem('gp_mock_notice')||'[]')};
+        if(method==='schedule')localStorage.setItem('gp_mock_notice',JSON.stringify(options.notifications));
+        if(method==='cancel')localStorage.setItem('gp_mock_notice','[]');
+        return {};
+      }
+    };
+  });
+  tables.groups[0].event_id=id(10);
+  tables.claim_referee_access=[{session_token:'fixture',referee_name:'Kiểm thử',group_id:id(11)}];
+  tables.referee_live_state={can_control:true,match_id:id(14),version:1,status:'playing',is_claimed:true,team1_score:4,team2_score:2,score_target:11,tournament_name:'MLP Lee Pick',event_name:'Nội dung chính',match_code:'A01',group_name:'A',team1_name:'Pantry 1',team2_name:'Pantry 2',controller_name:'Kiểm thử',group_id:id(11)};
+  tables.referee_live_adjust={...tables.referee_live_state,team1_score:5,version:2};
+  tables.referee_secondary_context={is_secondary:false,group_id:id(11)};
+  tables.referee_match_timeouts={server_now:new Date().toISOString(),timeouts:[]};
+  await page.goto(url);
+  await show('.ip-feature');
+
+  await click('.ip-row .ip-save');
+  await click('[data-page=saved]');
+  await show('.ip-remind');
+  await click('.ip-remind');
+  await show('.ip-remind[aria-pressed=true]');
+  const scheduled=await page.evaluate(()=>JSON.parse(localStorage.getItem('gp_mock_notice')));
+  assert.equal(scheduled[0].extra.tournament,id(2));
+  assert.equal(scheduled[0].schedule.at,new Date(tournaments[1].start_date+'T01:30:00Z').toISOString());
+  await click('.ip-row .ip-save');
+  await show('.ip-state');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('gp_mock_notice')),'[]');
+  console.log('OK authorize, schedule in Vietnam time, and cancel on removal');
+  await click('[data-page=home]');
+  await click('.ip-action');
+  await click('#shareTournament');
+  await show('#shareFeedback');
+  const shared=await page.evaluate(()=>historyLog.find(e=>e.plugin==='Share'));
+  assert.equal(shared.options.url,'https://giaipantry.com/?tournament='+id(1)+'&view=info');
+  console.log('OK open native share with public URL');
+  await click('[data-page=ref]');
+  await click('.ip-event');
+  await show('#refClaim');
+  await page.fill('#refClaim [name=name]','Kiểm thử');
+  await page.fill('#refClaim [name=code]','0000');
+  await click('#refClaim .wide');
+  await show('.scorekeeper-shell');
+  await click('.scorekeeper-plus');
+  await show('.scorekeeper-score-pulse');
+  await show('.scorekeeper-timeout:enabled');
+  await inspect('score');
+  assert.equal(await page.locator('[data-score="1"]').innerText(),'5');
+  assert.equal(await page.locator('.ip-dock').isVisible(),false);
+  assert.ok(await page.evaluate(()=>historyLog.some(e=>e.plugin==='CourtDisplay'&&e.options.active)));
+  assert.ok(await page.evaluate(()=>historyLog.some(e=>e.plugin==='Haptics'&&e.method==='impact')));
+  await page.setViewportSize({width:844,height:390});
+  await inspect('scorelandscape');
+  const buttons=page.locator('.scorekeeper-plus');
+  const a=await buttons.first().boundingBox(),b=await buttons.last().boundingBox();
+  assert.ok(a && b && Math.abs(a.y-b.y)<2 && b.x>a.x && b.y+b.height<370);
+  assert.equal(await page.locator('.scorekeeper-timeout').last().isEnabled(),true);
+  assert.deepEqual(errors,[]);
+  console.log('OK score adjusted with haptics, idle timer and hidden navigation');
 } catch (e) {
   console.error(page.url(), (await page.locator('body').innerText()).slice(0,370));
   if(process.env.GP_CAPTURE)await page.screenshot({path:process.env.GP_CAPTURE+'/issue.png'});

@@ -119,3 +119,24 @@ html[data-iphone] body:has(.referee-page,.scorekeeper-shell,.broadcaster){paddin
   [data-iphone] body #app,[data-iphone] .athletes-page>.wrap{padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)}
   [data-iphone] .ip-main .ip-feature{grid-template-columns:1fr 168px}
 }
+
+/* Keep both sets of scoring controls above the secondary referee settings. */
+[data-iphone] .scorekeeper-shell .scorekeeper-content{display:flex;flex-direction:column}
+[data-iphone] .scorekeeper-shell #refSecondary{order:2}
+[data-iphone] .scorekeeper-shell .scorekeeper-content>p:not(.scorekeeper-hint){font-size:13px;margin:3px 0 8px;text-align:center;line-height:1.25}
+[data-iphone] .scorekeeper-shell .scorekeeper-score{grid-row:1;font-size:clamp(58px,10dvh,94px)}
+[data-iphone] .scorekeeper-shell .scorekeeper-timeout{grid-column:1/-1;min-height:44px;margin:2px 0 0;padding:5px;font-size:14px}
+[data-iphone] .scorekeeper-shell .scorekeeper-team{gap:6px 10px}
+[data-iphone] .scorekeeper-shell .scorekeeper-plus{min-height:clamp(56px,8dvh,80px)}
+@media (orientation:landscape) and (min-width:550px) {
+  [data-iphone] .scorekeeper-shell .scorekeeper-content{max-width:1000px;padding:2px 10px 12px}
+  [data-iphone] .scorekeeper-shell .scorekeeper-header{min-height:48px;padding:2px 10px}
+  [data-iphone] .scorekeeper-shell .scorekeeper-teams{grid-template-columns:repeat(2,minmax(0,1fr))}
+  [data-iphone] .scorekeeper-shell .scorekeeper-team{padding:6px 9px;gap:4px 8px}
+  [data-iphone] .scorekeeper-shell .scorekeeper-team-name{font-size:clamp(16px,2.4vw,22px)}
+  [data-iphone] .scorekeeper-shell .scorekeeper-score{font-size:clamp(50px,16dvh,72px)}
+  [data-iphone] .scorekeeper-shell .scorekeeper-plus{min-height:clamp(46px,15dvh,68px);font-size:42px}
+  [data-iphone] .scorekeeper-shell .scorekeeper-minus{flex-basis:76px;line-height:1.05}
+  [data-iphone] .scorekeeper-shell .scorekeeper-rules{margin-bottom:4px}
+  [data-iphone] .scorekeeper-shell .scorekeeper-finish{min-height:44px;margin-top:5px;padding:5px;font-size:16px}
+}
