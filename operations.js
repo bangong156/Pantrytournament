@@ -39,6 +39,12 @@ export async function mountOperations({client,event,tournament,tab,allowed,isCur
   const groupTeams=g=>links.filter(l=>l.group_id===g.id).map(l=>tm[l.team_id]).filter(Boolean);
   const groupSummary=()=>`<div class="ops-grid">${groups.map(g=>{const ts=groupTeams(g),r=readiness(ts);return `<article class="panel"><b>BẢNG ${esc(g.name)}</b> · ${tab==='checkin'&&r.ready?'ĐÃ ĐỦ':`${r.count}/${r.total}`}<p>${readinessBadge(ts)}</p>${r.ready?'':`<small>${r.total?`⚠ THIẾU ${r.total-r.count}`:'Chưa có đội'}</small>`}</article>`}).join('')||'<p>Chưa chia bảng.</p>'}</div>`;
   host.innerHTML=`<div class="operations"><h1>${tab==='checkin'?'CHECK-IN':'ĐIỀU HÀNH'}</h1><p>${esc(event.name)} · Tự cập nhật mỗi 15 giây</p><p data-ops-error role="alert"></p><div data-ops-body></div></div>`;
+  if(tab==='control'){
+   const cameras=document.createElement('button');
+   cameras.type='button';cameras.textContent='Camera LIVE';
+   cameras.onclick=()=>document.querySelector('aside [data-tab="cameras"]')?.click();
+   host.querySelector('h1').after(cameras);
+  }
   const body=host.querySelector('[data-ops-body]');
   if(tab==='checkin'){
    const r=readiness(teams),percent=r.total?Math.round(r.count/r.total*100):0;

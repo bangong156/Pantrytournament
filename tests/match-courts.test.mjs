@@ -41,16 +41,24 @@ test('actual next-match rendering shows assigned court or waiting, never a time'
  context.context.matches[0].court_number=null;vm.runInContext('renderNext()',context);assert.match(node.innerHTML,/ĐANG CHỜ SÂN/);
  vm.runInContext("renderNext([{match_id:'m'}])",context);assert.equal(node.innerHTML,'');
 });
-test('homepage metadata selects court separately and retains the video-create lookup columns',async()=>{
+test('homepage snapshot retrieves courts for the requested sessions, separate from match lifecycle lookup',async()=>{
  const oldFetch=globalThis.fetch,requests=[];
- globalThis.fetch=async(url)=>{const u=new URL(url);requests.push(u);const table=u.pathname.split('/').at(-1);let data;
-  if(table==='matches')data=u.searchParams.get('select')==='court_number'?{court_number:3}:{id:'m',event_id:'e',tournament_id:'t',match_code:'A07',team1_id:'a',team2_id:'b'};
-  else if(table==='teams')data=[{id:'a',name:'Alpha'},{id:'b',name:'Beta'}];else data={name:table};
+ globalThis.fetch=async url=>{
+  const u=new URL(url);requests.push(u);
+  const data=u.pathname.endsWith('/match_video_listing')
+    ?[{court_number:3,event_id:'e',match_id:'m',team_a:'Alpha',team_b:'Beta'}]
+    :{id:'m',event_id:'e',tournament_id:'t',match_code:'A07',team1_id:'a',team2_id:'b',status:'playing'};
   return new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json'}});
  };
- try{const repo=videoRepository({url:'https://example.supabase.co',key:'test'});const match=await repo.match('m');const details=await repo.publicMatchDetails(match);
- assert.equal(details.court_number,3);assert.equal(requests[0].searchParams.get('select'),'id,event_id,tournament_id,match_code,team1_id,team2_id');
- const court=requests.find(u=>u.searchParams.get('select')==='court_number');assert.equal(court.searchParams.get('event_id'),'eq.e');
+ try{
+  const repo=videoRepository({url:'https://example.supabase.co',key:'test'});
+  const match=await repo.match('m');
+  const [details]=await repo.playbackSnapshot(['s1','s2']);
+  assert.equal(details.court_number,3);assert.equal(details.event_id,match.event_id);
+  assert.equal(requests[0].searchParams.get('select'),'id,event_id,tournament_id,match_code,team1_id,team2_id,status,completed_at,court_number,team1_score,team2_score');
+  assert.equal(requests[1].searchParams.get('id'),'in.(s1,s2)');
+  assert.equal(requests[1].searchParams.get('order'),'court_number.asc');
+  assert.equal(requests.length,2);
  }finally{globalThis.fetch=oldFetch;}
 });
 test('court UI stays role gated, serves both scoring formats, and is compact',()=>{

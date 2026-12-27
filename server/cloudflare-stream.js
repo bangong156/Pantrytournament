@@ -11,6 +11,30 @@ export function cloudflareStream({accountId,apiToken,fetcher=fetch}){
     const result=await r.json();if(!result.success)throw new VideoError(502,'Cloudflare chưa hoàn tất yêu cầu.');return result.result;
   }
   return {
+    async createUpload(row,bytes,seconds){
+      const b64=value=>Buffer.from(String(value)).toString('base64');
+      const meta='maxDurationSeconds '+b64(seconds)+',name '+b64('Pantry '+row.match_id+' '+row.id)+',expiry '+b64(new Date(Date.now()+6*3600000).toISOString());
+      const response=await fetcher(base.replace('/live_inputs','?direct_user=true'),{
+        method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
+        headers:{Authorization:'Bearer '+apiToken,'Tus-Resumable':'1.0.0','Upload-Length':String(bytes),'Upload-Metadata':meta}
+      });
+      const uid=response.headers.get('stream-media-id'),url=response.headers.get('Location');
+      if(!response.ok||!/^https:\/\/(?:upload\.videodelivery\.net|upload\.cloudflarestream\.com|customer-[a-z0-9-]+\.cloudflarestream\.com)\//i.test(url||'')||
+        !/^[a-f0-9]{32}$/.test(uid||''))throw new VideoError(502,'Cloudflare chưa cấp nơi lưu. Kiểm tra quyền Stream và dung lượng.');
+      return {uid,url};
+    },
+    async recordingStatus(uid){
+      if(!/^[a-f0-9]{32}$/.test(uid||''))throw new VideoError(502,'Video không hợp lệ.');
+      const response=await fetcher(base.replace('/live_inputs','/'+uid),{
+        method:'GET',redirect:'error',signal:AbortSignal.timeout(6000),headers:{Authorization:'Bearer '+apiToken}
+      });
+      if(!response.ok)return null;
+      const {result}=await response.json();
+      if(result?.uid!==uid)return null;
+      if(result.status?.state==='error')return {status:'failed'};
+      if(!result.readyToStream||!result.playback?.hls)return null;
+      return {status:'ready',player_origin:new URL(cloudflareURL(result.playback.hls)).origin};
+    },
     async active(uid){
       if(!/^[a-f0-9]{32}$/i.test(uid||''))return false;
       const input=await api('/'+uid,'GET');

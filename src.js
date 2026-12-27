@@ -111,7 +111,12 @@ async function getOrCreatePlayer(fullName, gender=null){
   if(error) throw error;
   return data;
 }
-async function boot(){if(new URLSearchParams(location.search).has('broadcaster')){const {renderBroadcaster}=await import('./video-ui.js');return renderBroadcaster(app,supabase)}const linked=linkedTournament(location.search);if(linked){const params=new URLSearchParams(location.search);if(['event','match','team'].some(key=>params.has(key)))return openPublicLink(location.search);return params.get('view')==='info'?publicTournamentInfo(linked):publicTournament(linked);}({data:{session}}=await supabase.auth.getSession()); if(session){const {data}=await supabase.from('profiles').select('*').eq('id',session.user.id).single();profile=data;return render()}if(await restoreRefereeSession())return;render()}
+async function boot(){
+ if(location.pathname==='/livedevice'||location.pathname==='/livedevice/'){
+   const {renderLiveDevice}=await import('./live-device.js');
+   return renderLiveDevice(app);
+ }
+ if(new URLSearchParams(location.search).has('broadcaster')){const {renderBroadcaster}=await import('./video-ui.js');return renderBroadcaster(app,supabase)}const linked=linkedTournament(location.search);if(linked){const params=new URLSearchParams(location.search);if(['event','match','team'].some(key=>params.has(key)))return openPublicLink(location.search);return params.get('view')==='info'?publicTournamentInfo(linked):publicTournament(linked);}({data:{session}}=await supabase.auth.getSession()); if(session){const {data}=await supabase.from('profiles').select('*').eq('id',session.user.id).single();profile=data;return render()}if(await restoreRefereeSession())return;render()}
 function render(){syncBudgetAccess(session);if(!session)return publicDashboard(); dashboard()}
 
 const vietnamToday=()=>{const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));return `${parts.year}-${parts.month}-${parts.day}`};
@@ -389,7 +394,7 @@ function publicTeamDetail(id,context){
 }
 function guestFixtures(context,tab,tree=''){
  const {groups,matches,teamMap}=context;
- const renderCard=m=>`<article class="public-hub-match-card"><div class="public-hub-match-code"><button class="public-match-link" data-open-match="${esc(m.id)}">${esc(m.match_code)}</button>${courtLabel(m.court_number)?`<small class="public-court">${courtLabel(m.court_number)}</small>`:''}</div><div class="public-hub-match-team">${publicTeamButton(m.team1_id,teamMap[m.team1_id])}</div><div class="public-hub-match-score ${m.status==='playing'?'public-hub-score-live':''}">${m.status==='playing'||m.status==='completed'?`${m.team1_score??0} — ${m.team2_score??0}`:'—'}</div><div class="public-hub-match-team">${publicTeamButton(m.team2_id,teamMap[m.team2_id])}</div><div data-match-state="${esc(m.id)}" data-base-status="${matchStatus(m)}" class="public-hub-match-state ${m.status==='playing'?'public-hub-state-live':''}">${matchStatus(m)}</div><div class="public-video-slot" data-public-video="${esc(m.id)}" data-video-label="${esc(m.match_code)}"></div><div class="public-match-actions"><button class="secondary" data-share-match="${esc(m.id)}">CHIA SẺ TRẬN</button><span data-share-feedback role="status" aria-live="polite"></span></div></article>`;
+ const renderCard=m=>`<article class="public-hub-match-card"><div class="public-hub-match-code"><button class="public-match-link" data-open-match="${esc(m.id)}">${esc(m.match_code)}</button>${courtLabel(m.court_number)?`<small class="public-court">${courtLabel(m.court_number)}</small>`:''}</div><div class="public-hub-match-team">${publicTeamButton(m.team1_id,teamMap[m.team1_id])}</div><div class="public-hub-match-score ${m.status==='playing'?'public-hub-score-live':''}">${m.status==='playing'||m.status==='completed'?`${m.team1_score??0} — ${m.team2_score??0}`:'—'}</div><div class="public-hub-match-team">${publicTeamButton(m.team2_id,teamMap[m.team2_id])}</div><div data-match-state="${esc(m.id)}" data-base-status="${matchStatus(m)}" class="public-hub-match-state ${m.status==='playing'?'public-hub-state-live':''}">${matchStatus(m)}</div><div class="public-video-slot" data-public-video="${esc(m.id)}" data-video-label="${esc(m.match_code)}" data-video-court="${esc(m.court_number)}"></div><div class="public-match-actions"><button class="secondary" data-share-match="${esc(m.id)}">CHIA SẺ TRẬN</button><span data-share-feedback role="status" aria-live="polite"></span></div></article>`;
  if(tab==='knockout')return guestRounds(context,renderCard,tree);
  const rounds=[...groups,...((tab==='matches'?context.bracket.length:matches.some(m=>m.stage!=='group'))?[{id:null}]:[])];
  return rounds.map(group=>{
@@ -769,7 +774,7 @@ function competitionEventModal(t,event=null){
 }
 
 async function workspace(id,tab='overview',eventId=null){
-  if(['checkin','control'].includes(tab)&&!canOperate(id))return;
+  if(['checkin','control','cameras'].includes(tab)&&!canOperate(id))return;
   stopLive();const epoch=++renderEpoch;
   if(isOrganizer()){
     try{await loadOrganizerState();if(epoch!==renderEpoch)return;
@@ -785,10 +790,15 @@ async function workspace(id,tab='overview',eventId=null){
   const tournament=t;t={...t,format:activeEvent.format,status:activeEvent.status,expected_team_count:activeEvent.expected_team_count};currentTournament=t;
   const {data:teams}=await db.from('teams').select('*').eq('tournament_id',id).order('registration_order');
   if(epoch!==renderEpoch)return;
-  app.innerHTML=`<header class="workspace-header"><div><button class="ghost" id="back">← Dashboard</button>${pantryLogoMarkup('pantry-logo-small')}<b>${esc(t.name)} → ${esc(activeEvent.name)}</b></div><div>${t.format==='mlp'?'MLP':'ĐÁNH ĐÔI'} · ${esc(t.start_date)}</div></header><main class="wrap ${tab==='matches'?'match-control-page':''}">${competitionEventCards(tournament)}<div class="workspace"><aside>${navButton('overview','Tổng quan',tab)}${navButton('info','Thông tin giải',tab)}${navButton('teams','VĐV / Đội',tab)}${activeEvent.consolation_of?'':navButton('groups','Chia bảng',tab)}${canOperate(id)?navButton('checkin','CHECK-IN',tab)+navButton('control','ĐIỀU HÀNH',tab):''}${navButton('matches','Trận đấu',tab)}${navButton('standings','BXH',tab)}${navButton('referees','Trọng tài',tab)}${navButton('knockout','Knockout',tab)}${navButton('awards','🏆 Vinh danh',tab)}</aside><section id="workcontent"></section></div></main><div id="modal"></div>`;
+  app.innerHTML=`<header class="workspace-header"><div><button class="ghost" id="back">← Dashboard</button>${pantryLogoMarkup('pantry-logo-small')}<b>${esc(t.name)} → ${esc(activeEvent.name)}</b></div><div>${t.format==='mlp'?'MLP':'ĐÁNH ĐÔI'} · ${esc(t.start_date)}</div></header><main class="wrap ${tab==='matches'?'match-control-page':''}">${competitionEventCards(tournament)}<div class="workspace"><aside>${navButton('overview','Tổng quan',tab)}${navButton('info','Thông tin giải',tab)}${navButton('teams','VĐV / Đội',tab)}${activeEvent.consolation_of?'':navButton('groups','Chia bảng',tab)}${canOperate(id)?navButton('checkin','CHECK-IN',tab)+navButton('control','ĐIỀU HÀNH',tab)+navButton('cameras','Camera LIVE',tab):''}${navButton('matches','Trận đấu',tab)}${navButton('standings','BXH',tab)}${navButton('referees','Trọng tài',tab)}${navButton('knockout','Knockout',tab)}${navButton('awards','🏆 Vinh danh',tab)}</aside><section id="workcontent"></section></div></main><div id="modal"></div>`;
   document.querySelector('#back').onclick=dashboard;
   bindCompetitionEvents(tournament,tab);
   document.querySelectorAll('aside button[data-tab]').forEach(b=>b.onclick=()=>workspace(id,b.dataset.tab));
+  if(tab==='cameras'){
+    const {mountCameras}=await import('./live-control.js');
+    if(epoch===renderEpoch&&canOperate(id))mountCameras({host:document.querySelector('#workcontent'),client:supabase,tournament,event:{...activeEvent},isCurrent:()=>epoch===renderEpoch&&canOperate(id)});
+    return;
+  }
   if(['checkin','control'].includes(tab))await mountOperations({
     client:supabase,event:{...activeEvent},tournament:t,tab,allowed:()=>canOperate(id),
     isCurrent:()=>epoch===renderEpoch,startLive,getPlayer:getOrCreatePlayer,

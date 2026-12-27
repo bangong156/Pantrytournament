@@ -13,7 +13,7 @@ function harness(){
     async setLocalDescription(value){this.localDescription=value;}
     async setRemoteDescription(){this.connectionState='connecting';}
   }
-  const context=vm.createContext({URLSearchParams,AbortController,Date,
+  const context=vm.createContext({URLSearchParams,AbortController,AbortSignal,Date,
     location:{hash:'#session=11111111-1111-4111-8111-111111111111&token='+'a'.repeat(43)},
     window:{isSecureContext:true,RTCPeerConnection:Peer,addEventListener(){}},RTCPeerConnection:Peer,
     navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>[{}]})}},
@@ -47,7 +47,7 @@ test('connected callback sends heartbeat immediately and waits for acknowledgeme
   h.reply();await settle();
   assert.equal(h.message(),'● Đang LIVE');
   assert.equal(h.intervals.length,1);
-  assert.equal(h.intervals[0].delay,15000);
+  assert.equal(h.intervals[0].delay,3000);
   const renewal=h.intervals[0].callback();
   assert.equal(h.requests[2].action,'heartbeat');
   h.reply();await renewal;

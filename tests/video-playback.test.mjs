@@ -12,7 +12,18 @@ function fixture(patch={}){
   const row={id,match_id:id,event_id:id,tournament_id:id,status:'live',input_uid:'a'.repeat(32),
     lease_expires_at:new Date(Date.now()+60000).toISOString(),hard_expires_at:new Date(Date.now()+3600000).toISOString(),
     playback_url:playback,invite_hash:'private',credentials_ciphertext:'private',...patch};
-  const repository={eventRows:async()=>[row],get:async()=>row,match:async()=>({id,event_id:id,tournament_id:id})};
+  const repository={liveRows:async()=>[row],get:async()=>row,match:async()=>({id,event_id:id,tournament_id:id}),
+    async playbackSnapshot(ids){
+      const rows=[];
+      for(const key of ids){
+        const session=await this.get(key);
+        const match=await this.match(session.match_id);
+        if(match.event_id!==session.event_id||match.tournament_id!==session.tournament_id)continue;
+        rows.push({...session,...await this.publicMatchDetails?.(match)});
+      }
+      return rows;
+    }
+  };
   // A provider returning inactive must not veto a connected WHIP heartbeat.
   const handler=createHandler(()=>({repository,stream:{active:async()=>false}}));
   return {row,repository,handler};

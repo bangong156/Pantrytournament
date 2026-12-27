@@ -1,5 +1,5 @@
 import {videoRepository} from '../../server/video-repository.js';
-import {requireVideoMatch,requireVideoSessionMatch} from '../../server/video-match.js';
+import {requireVideoMatch,finalDeadline} from '../../server/video-match.js';
 import {VideoError,validUUID,cloudflareURL} from '../../server/video-security.js';
 
 // Public reads never return invitation tokens or publishing credentials.
@@ -23,20 +23,28 @@ export function createHandler(resolve=dependencies){return async function handle
     }
     // A connected WHIP broadcaster renews this lease and marks the session live.
     // Do not gate WHEP discovery on the separate live-input API status.
-    const rows=(await (home?repository.liveRows():repository.eventRows(event_id))).filter(row=>(home||row.tournament_id===tournament_id)&&(!match_id||row.match_id===match_id)&&row.status==='live'&&Date.parse(row.hard_expires_at)>Date.now()&&Date.parse(row.lease_expires_at)>Date.now());
-    const streams=await Promise.all(rows.map(async row=>{
-      try{await requireVideoSessionMatch(repository,row);}catch(error){if([400,404,409].includes(error.status))return null;throw error;}
-      // Recheck so a stopped/replaced session is not advertised.
-      const current=await repository.get(row.id);
-      if(!current||current.status!=='live'||current.input_uid!==row.input_uid||!(Date.parse(current.lease_expires_at)>Date.now())||!(Date.parse(current.hard_expires_at)>Date.now()))return null;
-      let match;
-      try{match=await requireVideoSessionMatch(repository,current);}catch(error){if([400,404,409].includes(error.status))return null;throw error;}
-      const playback=cloudflareURL(row.playback_url,{suffix:'/webRTC/play'});
-      const details=home?await repository.publicMatchDetails(match):null;
-      if(home&&!details)return null;
-      return {...(home?{...details,tournament_id:current.tournament_id,event_id:current.event_id}:{}),match_id:row.match_id,session_id:row.id,...(match_id?{playback_url:playback}:{})};
-    }));
-    return reply(200,{streams:streams.filter(Boolean)});
+    const eligible=r=>r.status==='live'&&Date.parse(r.hard_expires_at)>Date.now()&&Date.parse(r.lease_expires_at)>Date.now()
+      &&(home||r.tournament_id===tournament_id&&r.event_id===event_id)&&(!match_id||r.match_id===match_id);
+    const rows=(await repository.liveRows(event_id,match_id)).filter(eligible);
+    if(!rows.length)return reply(200,{streams:[]});
+    // Recheck the same inputs in one joined snapshot, regardless of court count.
+    const previous=new Map(rows.map(r=>[r.id,r]));
+    const snapshot=await repository.playbackSnapshot([...previous.keys()]);
+    const streams=[];
+    for(const row of snapshot){
+      const before=previous.get(row.id);
+      if(!before||before.input_uid!==row.input_uid||before.match_id!==row.match_id||
+        before.event_id!==row.event_id||before.tournament_id!==row.tournament_id||!eligible(row))continue;
+      const end=finalDeadline({status:row.match_status,completed_at:row.completed_at});
+      if(end!==null&&end<=Date.now())continue;
+      let playback;
+      try{playback=cloudflareURL(row.playback_url,{suffix:'/webRTC/play'});}catch{continue;}
+      const item={match_id:row.match_id,session_id:row.id};
+      if(match_id)item.playback_url=playback;
+      if(home)for(const key of ['tournament_id','event_id','tournament_name','event_name','match_code','court_number','team_a','team_b'])item[key]=row[key];
+      streams.push(item);
+    }
+    return reply(200,{streams});
   }catch(error){return reply(error instanceof VideoError?error.status:503,{error:error instanceof VideoError?error.message:'Không thể kiểm tra video LIVE lúc này.'});}
 };}
 

@@ -21,45 +21,116 @@ async function readStreams(scope,signal){
   });
 }
 
+function openReplay(recording,label){
+  if(!/^https:\/\/customer-[a-z0-9-]+\.cloudflarestream\.com\/[a-f0-9]{32}\/iframe$/.test(recording.url))return ()=>{};
+  const host=document.querySelector('#modal');
+  host.innerHTML='<div class="overlay"><section class="modal public-video-player" role="dialog" aria-modal="true" aria-label="Xem lại trận đấu"><div class="modalhead"><h2></h2><button class="x" aria-label="Đóng">×</button></div><iframe title="Video trận đấu" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section></div>';
+  const panel=host.querySelector('section');
+  panel.querySelector('h2').textContent='Xem lại · '+label;
+  panel.querySelector('iframe').src=recording.url;
+  const close=()=>{if(panel.isConnected)host.replaceChildren();};
+  panel.querySelector('button').onclick=close;
+  panel.parentElement.onclick=e=>{if(e.target===panel.parentElement)close();};
+  return close;
+}
+
+// Keep one WHEP player open. Switching courts closes both the old peer and score poll.
+function picker(){
+  let current,select,options=[];
+  const draw=()=>{
+    if(!select?.isConnected||document.activeElement===select)return;
+    const available=options.filter(o=>o.tournament_id===current.tournament_id);
+    select.hidden=!available.some(o=>o.match_id!==current.match_id);
+    select.replaceChildren(new Option('Chuyển sân…',''),...available.map(o=>new Option(
+      [o.court_number?'Sân '+o.court_number:'',o.label].filter(Boolean).join(' · '),o.match_id)));
+    select.value=current.match_id;
+    if(!select.value)select.value='';
+  };
+  return {
+    update(choices){options=choices;draw();},
+    attach(scope){
+      current=scope;
+      select=document.querySelector('#modal')?.querySelector('.public-video-player')?.querySelector('[data-switch-court]');
+      if(!select)return;
+      select.onchange=()=>options.find(o=>o.match_id===select.value&&o.match_id!==current.match_id)?.open();
+      draw();
+    }
+  };
+}
+
 export function mountPublicVideo(scope,onStreams=()=>{},client){
   stopPublicVideo();
   const slots=[...document.querySelectorAll('[data-public-video]')];
-  const controller=new AbortController();let timer,closePlayer=()=>{};
-  dispose=()=>{clearTimeout(timer);controller.abort();closePlayer();};
+  const controller=new AbortController(),switcher=picker();
+  let timer,closePlayer=()=>{},active=new Map(),recordings=[],replayTimer;
+  dispose=()=>{clearTimeout(timer);clearTimeout(replayTimer);controller.abort();closePlayer();};
+  const render=failed=>{
+    const choices=[];
+    for(const slot of slots){
+      const id=slot.dataset.publicVideo,label=slot.dataset.videoLabel;
+      slot.replaceChildren();
+      const clips=recordings.filter(r=>r.match_id===id);
+      slot.dataset.hasReplay=clips.length?'true':'false';
+      if(active.has(id)){
+        const button=document.createElement('button');button.textContent='XEM LIVE';button.className='public-video-button';
+        button.onclick=()=>{
+          closePlayer();
+          const selected={...scope,match_id:id};
+          closePlayer=openPlayer(selected,label,()=>{slot.textContent='Video ngoại tuyến / đã kết thúc';},client);
+          switcher.attach(selected);
+        };
+        choices.push({...scope,match_id:id,label,court_number:slot.dataset.videoCourt,open:button.onclick});
+        slot.append(button);
+      }else slot.textContent=failed&&!clips.length?'Chưa xác định trạng thái video':'';
+      clips.forEach((clip,i)=>{
+        const button=document.createElement('button');button.className='public-video-button replay-button';
+        button.textContent=clips.length===1?'XEM LẠI':'XEM LẠI · '+(clips.length-i);
+        button.onclick=()=>{closePlayer();closePlayer=openReplay(clip,label);};
+        slot.append(button);
+      });
+    }
+    switcher.update(choices);
+    onStreams([...active.values()],failed);
+  };
+  let failed=false;
+  const replays=async()=>{
+    try{
+      const result=await requestWithTimeout('/.netlify/functions/video-replay?'+new URLSearchParams(scope),
+        {cache:'no-store',signal:controller.signal},async response=>response.ok?response.json():null);
+      if(controller.signal.aborted||!Array.isArray(result?.recordings))return;
+      recordings=result.recordings;render(failed);
+    }catch{ /* A replay outage must never affect live discovery. */ }
+    finally{if(!controller.signal.aborted)replayTimer=setTimeout(replays,30000);}
+  };
   const refresh=async()=>{
     try{
       const streams=await readStreams(scope,controller.signal);
       if(controller.signal.aborted)return;
-      const active=new Map(streams.map(row=>[row.match_id,row]));
-      onStreams(streams);
-      const count=document.querySelector('[data-live-count]');
-      if(count)count.textContent=` • ${active.size>0?'🔴 ':''}${active.size} LIVE`;
-      document.querySelectorAll('[data-match-state]').forEach(node=>{node.textContent=active.has(node.dataset.matchState)?'🔴 ĐANG ĐẤU':node.dataset.baseStatus;});
-      for(const slot of slots){
-        slot.replaceChildren();
-        if(active.has(slot.dataset.publicVideo)){
-          const button=document.createElement('button');button.textContent='XEM LIVE';button.className='public-video-button';
-          button.onclick=()=>{closePlayer();closePlayer=openPlayer({...scope,match_id:slot.dataset.publicVideo},slot.dataset.videoLabel,()=>{slot.textContent='Video ngoại tuyến / đã kết thúc';},client);};
-          slot.append(button);
-        }else slot.textContent='';
-      }
+      active=new Map(streams.map(row=>[row.match_id,row]));failed=false;
     }catch{
-      if(!controller.signal.aborted){onStreams([],true);const count=document.querySelector('[data-live-count]');if(count)count.textContent='';document.querySelectorAll('[data-match-state]').forEach(node=>{node.textContent=node.dataset.baseStatus;});slots.forEach(slot=>{slot.textContent='Chưa xác định trạng thái video';});}
-    }finally{if(!controller.signal.aborted)timer=setTimeout(refresh,10000);}
+      if(controller.signal.aborted)return;
+      active.clear();failed=true;
+    }
+    const count=document.querySelector('[data-live-count]');
+    if(count)count.textContent=failed?'':` • ${active.size>0?'🔴 ':''}${active.size} LIVE`;
+    document.querySelectorAll('[data-match-state]').forEach(node=>{node.textContent=active.has(node.dataset.matchState)?'🔴 ĐANG ĐẤU':node.dataset.baseStatus;});
+    render(failed);
+    if(!controller.signal.aborted)timer=setTimeout(refresh,10000);
   };
   refresh();
+  if(client&&slots.length)replays();
 }
 
 export function mountHomepageVideo(client){
   stopPublicVideo();
   const section=document.querySelector('#homepageLive'),cards=section.querySelector('.discovery-grid');
-  const controller=new AbortController();let timer,closePlayer=()=>{};
+  const controller=new AbortController(),switcher=picker();let timer,closePlayer=()=>{};
   dispose=()=>{clearTimeout(timer);controller.abort();closePlayer();};
   const refresh=async()=>{
     try{
       const streams=await readStreams({homepage:'1'},controller.signal);
       if(controller.signal.aborted)return;
-      cards.replaceChildren();section.hidden=!streams.length;
+      cards.replaceChildren();section.hidden=!streams.length;const choices=[];
       for(const stream of streams){
         const card=document.createElement('article');card.className='discovery-card homepage-live-card';
         const add=(tag,text,className)=>{const node=document.createElement(tag);node.textContent=text;if(className)node.className=className;card.append(node);return node;};
@@ -68,9 +139,11 @@ export function mountHomepageVideo(client){
         add('p',`${stream.event_name} · ${stream.match_code||'Trận đấu'}${Number.isInteger(stream.court_number)&&stream.court_number>0?' • SÂN '+stream.court_number:''}`);
         add('strong',`${stream.team_a} vs ${stream.team_b}`);
         const button=add('button','XEM LIVE');
-        button.onclick=()=>{closePlayer();closePlayer=openPlayer({tournament_id:stream.tournament_id,event_id:stream.event_id,match_id:stream.match_id},stream.match_code,()=>{card.remove();section.hidden=!cards.children.length;},client);};
+        button.onclick=()=>{closePlayer();closePlayer=openPlayer({tournament_id:stream.tournament_id,event_id:stream.event_id,match_id:stream.match_id},stream.match_code,()=>{card.remove();section.hidden=!cards.children.length;},client);switcher.attach(stream);};
+        choices.push({...stream,label:stream.event_name+' · '+stream.match_code,open:button.onclick});
         cards.append(card);
       }
+      switcher.update(choices);
     }catch{if(!controller.signal.aborted){cards.replaceChildren();section.hidden=true;}}
     finally{if(!controller.signal.aborted)timer=setTimeout(refresh,10000);}
   };
@@ -79,7 +152,7 @@ export function mountHomepageVideo(client){
 
 function openPlayer(scope,label,onOffline,client){
   const host=document.querySelector('#modal');
-  host.innerHTML='<div class="overlay"><section class="modal public-video-player" role="dialog" aria-modal="true" aria-label="Video trực tiếp"><div class="modalhead"><h2></h2><button class="x" aria-label="Đóng">×</button></div><div class="public-video-frame"><video controls autoplay muted playsinline></video><div class="live-scoreboard" hidden aria-label="Tỉ số trận đấu"><div class="live-scoreboard-head"><span data-score-status></span><span data-score-code></span></div><div class="live-scoreboard-row"><span data-score-name="1"></span><strong data-score-value="1"></strong></div><div class="live-scoreboard-row"><span data-score-name="2"></span><strong data-score-value="2"></strong></div></div></div><p role="status" aria-live="polite">Đang kết nối video LIVE…</p><button class="secondary" data-retry>Thử lại</button></section></div>';
+  host.innerHTML='<div class="overlay"><section class="modal public-video-player" role="dialog" aria-modal="true" aria-label="Video trực tiếp"><div class="modalhead"><h2></h2><button class="x" aria-label="Đóng">×</button></div><select hidden data-switch-court aria-label="Chuyển sân"></select><div class="public-video-frame"><video controls autoplay muted playsinline></video><div class="live-scoreboard" hidden aria-label="Tỉ số trận đấu"><div class="live-scoreboard-head"><span data-score-status></span><span data-score-code></span></div><div class="live-scoreboard-row"><span data-score-name="1"></span><strong data-score-value="1"></strong></div><div class="live-scoreboard-row"><span data-score-name="2"></span><strong data-score-value="2"></strong></div></div></div><p role="status" aria-live="polite">Đang kết nối video LIVE…</p><button class="secondary" data-retry>Thử lại</button></section></div>';
   const panel=host.querySelector('.public-video-player'),video=panel.querySelector('video'),message=panel.querySelector('p'),retry=panel.querySelector('[data-retry]');
   panel.querySelector('h2').textContent=`Video LIVE · ${label||'Trận đấu'}`;
   const stopScoreboard=mountScoreboard(panel,scope,client);

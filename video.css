@@ -19,3 +19,9 @@
 .broadcast-rotation-live .broadcast-rotation-icon{display:none}
 .broadcast-rotation-live h2{font-size:20px}
 .broadcast-rotation-live p{font-size:16px}
+.cam-join .cam-opt,.broadcaster .cam-opt{display:flex;align-items:center;gap:10px;font-size:14px;line-height:1.4}
+.cam-opt input[type=checkbox]{width:19px;height:19px;flex-shrink:0;margin:0;accent-color:#769940}
+.cam-clip{margin:6px auto;background:#31432d;color:#f7ffec;padding:12px;border-radius:12px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px}
+.cam-clip span{flex:1;min-width:150px}
+.cam-clip button{font-size:13px;padding:7px;min-height:36px}
+.cam-clip [hidden]{display:none!important}

@@ -20,3 +20,8 @@
 .live-scoreboard-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
 .live-scoreboard-row strong{text-align:right;font-size:15px;font-variant-numeric:tabular-nums;line-height:1.1;color:#fff}
 @media(max-width:600px),(max-height:500px) and (orientation:landscape){.live-scoreboard{top:6px;left:6px;width:min(205px,53%);padding:5px 8px;font-size:11px}.live-scoreboard-head{font-size:9px;margin-bottom:4px}.live-scoreboard-row{gap:6px;margin-top:3px}.live-scoreboard-row strong{font-size:14px}}
+
+.public-video-player [data-switch-court]{display:block;width:100%;max-width:100%;padding:10px 12px;font:inherit;font-size:16px;color:#23331d;background:#f3f5ef;border:1px solid #d8dfcc;border-radius:10px;margin:0 0 12px}
+.public-video-player [data-switch-court][hidden]{display:none}
+.public-video-player iframe{border:0;display:block;width:100%;aspect-ratio:16/9;max-height:70dvh;background:#111;border-radius:12px}
+.public-video-slot .replay-button{color:#2d4225;background:#e5efd5;margin:2px 4px}

@@ -1,8 +1,8 @@
 import {randomUUID} from 'node:crypto';
 import {videoRepository} from '../../server/video-repository.js';
 import {cloudflareStream} from '../../server/cloudflare-stream.js';
-import {requireVideoMatch,requireVideoSessionMatch} from '../../server/video-match.js';
-import {VideoError,capability,digest,secretBox} from '../../server/video-security.js';
+import {requireVideoMatch,requireVideoSessionMatch,requireOpenMatch} from '../../server/video-match.js';
+import {VideoError,capability,digest,secretBox,validUUID} from '../../server/video-security.js';
 
 export function dependencies(){
   const env=process.env;
@@ -46,8 +46,18 @@ export function createHandler(getDependencies=dependencies){
       operation='authentication';
       const userId=await repository.staff(token,payload?.match_id);
       operation='database';
-      await repository.rate(`video-create:${userId}`,10);
+      await repository.rate(`video-create:${userId}`,20);
       const match=await requireVideoMatch(repository,payload?.match_id);
+      requireOpenMatch(match);
+      const camera=payload.device_id;
+      if(camera!==undefined){
+        if(!validUUID(camera)||match.tournament_id!==payload.tournament_id||match.event_id!==payload.event_id)
+          throw new VideoError(409,'Kiểm tra lại giải và nội dung trước khi gán máy.');
+        const device=await repository.device(camera);
+        if(!device||device.tournament_id!==match.tournament_id||!device.armed||
+          !(Date.parse(device.last_seen_at)>Date.now()-25000)||!(Date.parse(device.expires_at)>Date.now()))
+          throw new VideoError(409,'Máy không còn sẵn sàng. Hãy kiểm tra kết nối camera.');
+      }
       const previous=await repository.activeMatch(match.id);
       if(previous){
         const expiry=previous.status==='ready'?previous.invite_expires_at:
@@ -69,8 +79,8 @@ export function createHandler(getDependencies=dependencies){
       const now=Date.now(),invite=capability();
       const row=await repository.insert({
         id:randomUUID(),match_id:match.id,event_id:match.event_id,tournament_id:match.tournament_id,
-        created_by:userId,status:'creating',invite_hash:digest(invite),
-        invite_expires_at:new Date(now+10*60000).toISOString(),
+        created_by:userId,status:'creating',invite_hash:digest(invite),...(camera?{device_id:camera}:{}),
+        invite_expires_at:new Date(now+(camera?90000:10*60000)).toISOString(),
         hard_expires_at:new Date(now+4*3600000).toISOString(),
         cleanup_after:new Date(now+60000).toISOString()
       });
@@ -79,12 +89,13 @@ export function createHandler(getDependencies=dependencies){
         operation='Cloudflare';
         input=await stream.create(row);
         operation='database';
-        await requireVideoSessionMatch(repository,row);
+        requireOpenMatch(await requireVideoSessionMatch(repository,row));
         const ready=await repository.cas(row,{
-          status:'ready',input_uid:input.uid,credentials_ciphertext:box.seal({publish:input.publish}),
+          status:'ready',input_uid:input.uid,credentials_ciphertext:box.seal({publish:input.publish,...(camera?{invite}:{})}),
           playback_url:input.playback,cleanup_after:row.invite_expires_at
         });
         if(!ready)throw new VideoError(409,'Phiên LIVE đã thay đổi. Vui lòng thử lại.');
+        if(camera)return reply(201,{session_id:ready.id,status:ready.status});
         return reply(201,{session_id:ready.id,status:ready.status,invite_token:invite,invite_expires_at:ready.invite_expires_at,
           broadcaster_url:`/?broadcaster=1#session=${ready.id}&token=${invite}`});
       }catch(error){

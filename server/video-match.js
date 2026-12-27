@@ -20,3 +20,27 @@ export async function requireVideoSessionMatch(repository,session){
   }
   return match;
 }
+
+export function requireOpenMatch(match){
+  if(match.status && (!['playing','scheduled'].includes(match.status)||!match.team1_id||!match.team2_id||match.team1_id===match.team2_id)){
+    throw new VideoError(409,'Chỉ phát trận chưa kết thúc và đã có đủ hai đội.');
+  }
+}
+
+// Use the official final whistle even when a phone's clock is inaccurate.
+export function finalDeadline(match,now=Date.now()){
+  if(match.status!=='completed')return null;
+  const completed=Date.parse(match.completed_at);
+  return (Number.isFinite(completed)?Math.min(now,completed):now)+5000;
+}
+
+export async function stopSession({repository,stream},row){
+  if(row.status==='ended')return;
+  if(['creating','publishing'].includes(row.status)&&Date.parse(row.cleanup_after)>Date.now())
+    throw new VideoError(409,'Máy đang kết nối. Thử dừng lại sau vài giây.');
+  const stopping=await repository.cas(row,{status:'stopping',cleanup_after:new Date().toISOString()});
+  if(!stopping)throw new VideoError(409,'Phiên LIVE vừa thay đổi. Vui lòng thử lại.');
+  if(stopping.input_uid)await stream.remove(stopping.input_uid);
+  if(!await repository.cas(stopping,{status:'ended',ended_at:new Date().toISOString(),credentials_ciphertext:null,playback_url:null}))
+    throw new VideoError(409,'Vui lòng thử kết thúc LIVE lại.');
+}
