@@ -6,7 +6,7 @@ const reply=(statusCode,body)=>({statusCode,headers:{'Content-Type':'application
 
 // The phone cannot supply a playback URL or mark an arbitrary video ready.
 // Claim each lookup before calling Stream, even if many viewers refresh at once.
-async function checkReady(db,stream,row){
+export async function checkReady(db,stream,row){
   if(row.status!=='uploading'||Date.parse(row.next_check_at)>Date.now())return row;
   if(!await db.claimCheck(row,new Date(Date.now()+30000).toISOString()))return row;
   const result=await stream.recordingStatus(row.uid);
@@ -82,3 +82,4 @@ export function createHandler(resolve=dependencies){
   };
 }
 export const handler=createHandler();
+
