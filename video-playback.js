@@ -139,7 +139,8 @@ export function mountPublicVideo(scope,onStreams=()=>{},client){
       const clips=recordings.filter(r=>r.match_id===id);
       slot.dataset.hasReplay=clips.length?'true':'false';
       if(active.has(id)){
-        const button=document.createElement('button');button.textContent='XEM LIVE';button.className='public-video-button';
+        const button=document.createElement('button');button.type='button';button.textContent='PLAY LIVE';button.className='public-video-button play-live';
+        button.setAttribute('aria-label','Play LIVE · '+label);
         button.onclick=()=>{
           closePlayer();
           const selected={...scope,match_id:id};

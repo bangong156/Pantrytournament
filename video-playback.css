@@ -35,3 +35,15 @@
 .public-video-player .replay-wide video{max-height:none;border-radius:0}
 .replay-wide .replay-tools{padding:8px;align-self:center}
 .public-video-player .replay-wide button{color:#e9f3e5;background:#28392c;border-color:#475e4b}
+
+.public-match-actions .public-video-slot:not(:empty){display:contents}
+.public-match-actions .public-video-slot:empty{display:none}
+.public-video-slot .public-video-button.play-live{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  background:#cf1528;color:#fff;border:1px solid #b31020;
+  min-height:40px;padding:8px 14px;border-radius:11px;font-size:13px;font-weight:850;
+  letter-spacing:.02em;white-space:nowrap;box-shadow:0 2px 5px #920c1e22;
+}
+.public-video-slot .play-live::before{content:"";border-left:9px solid currentColor;border-top:6px solid transparent;border-bottom:6px solid transparent}
+.public-video-slot .play-live:hover{background:#ad0e20}
+.public-video-slot .play-live:focus-visible{outline:3px solid #851123;outline-offset:3px}
