@@ -29,9 +29,52 @@ export async function courtConflictMessage(client,matchId,error) {
 export function refereeCourtPicker(match,count){
   const current=match.court_number??null;
   const choices=courtOptions(current,count);
+  const preferred=current??(match.status==='scheduled'&&choices.includes(match.default_court_number)?match.default_court_number:null);
   return `<label class="ref-court">Sân thi đấu<select name="court" required>
-    ${current==null?'<option value="" selected disabled>Chọn sân</option>':''}
-    ${choices.map(n=>'<option value="'+n+'" '+(current===n?'selected':'')+'>Sân '+n+'</option>').join('')}
+    ${preferred==null?'<option value="" selected disabled>Chọn sân</option>':''}
+    ${choices.map(n=>'<option value="'+n+'" '+(preferred===n?'selected':'')+'>Sân '+n+'</option>').join('')}
     ${current==null?'<option value="0">Chưa xếp sân · Không tự phát</option>':''}
   </select><small>Camera gắn với sân sẽ tự phát khi bắt đầu trận.</small></label>`;
+}
+
+export function mountGroupCourt(host,group,db,count,matches){
+  const options=courtOptions(null,count);
+  const select=document.createElement('select');
+  select.className='match-court-select';
+  select.setAttribute('aria-label','Gán sân cho bảng '+group.name);
+  select.add(new Option('Gán sân cho cả bảng',''));
+  for(const n of options)select.add(new Option('Cả bảng · Sân '+n,String(n)));
+  const message=document.createElement('small');
+  message.setAttribute('role','status');
+  host.append(select,message);
+  function sync(){
+    const court=group.default_court_number;
+    const valid=options.includes(court);
+    select.value=valid?String(court):'';
+    select.options[0].textContent=valid?'Bỏ sân mặc định':'Gán sân cho cả bảng';
+    message.textContent=valid?'Trọng tài sẽ thấy sẵn sân '+court+' khi bắt đầu trận. Trận đã xếp sân riêng giữ nguyên.':court?'Sân cũ ngoài phạm vi giải. Vui lòng chọn lại.':'';
+    for(const row of host.closest('.match-group').querySelectorAll('[data-group-court]')){
+      const match=matches.find(m=>m.id===row.dataset.groupCourt);
+      const first=row.querySelector('option[value=""]');
+      if(first&&match?.status==='scheduled')first.textContent=valid?'Theo bảng · Sân '+court:'Chưa xếp sân';
+    }
+  }
+  sync();
+  select.onchange=async()=>{
+    const next=Number(select.value)||null;
+    select.disabled=true;
+    message.textContent='Đang lưu…';
+    try{
+      let query=db.from('groups').update({default_court_number:next})
+        .eq('tournament_id',db.event.tournament_id).eq('id',group.id);
+      query=group.default_court_number==null?query.is('default_court_number',null):query.eq('default_court_number',group.default_court_number);
+      const {data,error}=await query.select('default_court_number').maybeSingle();
+      if(error)throw error;
+      if(!data)throw new Error('Bảng đã thay đổi hoặc bạn không có quyền sửa. Vui lòng tải lại.');
+      group.default_court_number=data.default_court_number;
+      sync();
+      if(!next)message.textContent='Đã bỏ sân mặc định.';
+    }catch(e){sync();message.textContent='Không lưu được sân. '+e.message;}
+    finally{select.disabled=false;}
+  };
 }

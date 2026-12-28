@@ -533,3 +533,9 @@ body:has(#app > .public-home-header) #homepageGuide{position:sticky;top:14px}
 .ref-court small{color:#526448;font-weight:500;line-height:1.4}
 [data-ko-court]{margin-bottom:12px}
 [data-ko-court] button{width:100%}
+
+.group-court-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.group-court-actions [data-default-court]{display:contents}
+.group-court-actions .match-court-select{width:auto;max-width:100%;margin:0;padding:9px 12px;background:#354526;color:white;font-weight:700;font-size:16px;border-radius:10px;min-height:44px}
+.group-court-actions small[role]{flex-basis:100%;font-size:13px;font-weight:500;letter-spacing:normal;color:#48583b;text-transform:none}
+.group-court-actions small:empty{display:none}
