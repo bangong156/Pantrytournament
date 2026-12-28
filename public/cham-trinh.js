@@ -1,6 +1,6 @@
 import {drills,rating} from './pantry-rating.js'
 const app=document.querySelector('#app')
-let gender='',counts=[],step=-1,editing=false
+let gender='',counts=[],step=-1,editing=false,pvnaFinalist=null
 const positions=['Khai cuộc','Kiểm soát','Tốc độ']
 function court([x,y,a,b],hero=false){
  const path='M'+x+' '+y+' Q'+((x+a)/2-31)+' '+(b-16)+' '+a+' '+b
@@ -17,7 +17,7 @@ function court([x,y,a,b],hero=false){
  <circle r="5"/><circle cy="-20" r="5"/><circle cy="20" r="5"/><ellipse cx="21" rx="4" ry="5"/><ellipse cx="-21" rx="4" ry="5"/>
  ${[45,135,225,315].map(n=>'<ellipse transform="rotate('+n+')" cx="25" rx="3.5" ry="5"/>').join('')}</g></g></svg>`
 }
-const info=`<details><summary>Cách tính điểm</summary><p>Mỗi bài có 9 mốc kỹ thuật. Mỗi mốc đạt được tính 1 bậc, chưa đạt mốc đầu tính 0. Lấy trung bình 9 bài rồi làm tròn đến bậc gần nhất.</p><p>Theo barem nội bộ Pantry, nam từ 2.5 đến 3.3+, nữ từ 2.0 đến 2.8+. Cùng số bóng đạt, thang nữ thấp hơn 0.5. Đây là điểm kỹ thuật tham khảo, chưa xét thành tích thi đấu.</p></details>`
+const info=`<details><summary>Cách tính điểm</summary><p>Mỗi bài có 9 mốc kỹ thuật. Mỗi mốc đạt được tính 1 bậc, chưa đạt mốc đầu tính 0. Lấy trung bình 9 bài rồi làm tròn đến bậc gần nhất.</p><p>Theo barem nội bộ Pantry, nam từ 2.5 đến 3.3+, nữ từ 2.0 đến 2.8+. Cùng số bóng đạt, thang nữ thấp hơn 0.5. Nếu điểm kỹ thuật trên 3.0, bạn cần từng vào chung kết nội dung 6.0 PVNA để giữ mức điểm đó. Nếu chưa, điểm tự chấm là 2.9. Mức 3.0 trở xuống giữ nguyên.</p></details>`
 function render(){
  if(step<0){
  app.innerHTML=`<section class="hero"><small>09 BÀI THỬ &nbsp; / &nbsp; PICKLEBALL</small><h1>Bạn đang ở<br><em>trình nào?</em></h1>${court([72,133,228,32],true)}</section>
@@ -56,25 +56,41 @@ function quiz(){
  set(counts[step])
 }
 function result(){
- const {levels,score,labels}=rating(counts,gender)
+ const {levels,score,labels,needsFinal,capped}=rating(counts,gender,pvnaFinalist)
+ if(needsFinal&&pvnaFinalist===null){
+  app.innerHTML=`<section class="hero drill"><small>SAU 9 BÀI KỸ THUẬT</small><h1>Bạn đã từng vào chung kết nội dung 6.0 PVNA chưa?</h1><br></section>
+  <section class="paper"><article>Để nhận điểm tự chấm trên 3.0, bạn cần từng vào chung kết nội dung này. Nếu chưa, điểm của bạn sẽ là 2.9.</article>
+  <div class="pair"><button id="noFinal">Chưa</button><button class="primary" style="width:auto" id="yesFinal">Đã vào chung kết</button></div>
+  <p class="note">Thành tích do bạn tự khai. Kết quả này không thay đổi điểm chính thức trên hồ sơ.</p>
+  <button class="primary" id="review">← Xem lại bài cuối</button></section>`
+  app.querySelector('#review').onclick=()=>{editing=false;go(8)}
+  for(const answer of [false,true]){
+   app.querySelector(answer?'#yesFinal':'#noFinal').onclick=()=>{pvnaFinalist=answer;go(9)}
+  }
+  return
+ }
+ if(!needsFinal)pvnaFinalist=null
+ const statusLine=capped?'Chưa vào chung kết 6.0 PVNA · Áp dụng mức 2.9':needsFinal?'Đã vào chung kết 6.0 PVNA (tự khai)':''
  const strong=levels.indexOf(Math.max(...levels)),weak=levels.indexOf(Math.min(...levels)),even=levels[strong]===levels[weak]
  const title=even?'Đồng đều cả 9 bài':'Điểm mạnh · '+drills[strong][0]
  const scale=gender==='nam'?'Nam':'Nữ'
  app.innerHTML=`<section class="hero card"><small>THẺ TRÌNH &nbsp; / &nbsp; ${scale} &nbsp; · &nbsp; TỰ CHẤM</small><h1>${score}</h1><strong>${title}</strong>
  <div class="chart">${levels.map((n,i)=>`<div><i style="height:${4+n*9}px"></i>${i+1}</div>`).join('')}</div></section>
  <section class="paper"><p class="note">Điểm kỹ thuật tham khảo. Điểm trên hồ sơ VĐV vẫn giữ nguyên.</p>
+ ${needsFinal?`<article>${statusLine}<br><button id="changeFinal">Sửa câu trả lời</button></article>`:''}
  <article><small>BUỔI TẬP TIẾP THEO</small><h2>${drills[weak][0]}</h2>${drills[weak][4]}</article>
  <button class="primary" id="share">Chia sẻ thẻ trình ↗</button><div role="status"></div>
  <h2>9 bài kỹ thuật</h2><p>Chạm vào từng bài để sửa số quả đạt.</p>
  ${drills.map(([name],i)=>`<button class="row" data-edit="${i}"><span>${i+1}. ${name}</span><span>${counts[i]}/20</span><b>${labels[i]} ›</b></button>`).join('')}
  ${info}<button id="reset">Chấm lại từ đầu</button></section>`
  app.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{editing=true;go(Number(b.dataset.edit))})
- app.querySelector('#reset').onclick=()=>{editing=false;counts=[];gender='';go(-1)}
+ app.querySelector('#changeFinal')?.addEventListener('click',()=>{pvnaFinalist=null;go(9)})
+ app.querySelector('#reset').onclick=()=>{pvnaFinalist=null;editing=false;counts=[];gender='';go(-1)}
  app.querySelector('#share').onclick=async()=>{
  const text='THE PANTRY • Điểm tự chấm '+scale+' '+score+'\n'+title+'\n'+location.origin+location.pathname
  const status=app.querySelector('[role=status]')
  try{
- const file=await makeCard(scale,score,title,levels,labels)
+ const file=await makeCard(scale,score,title,levels,labels,statusLine)
  if(navigator.canShare?.({files:[file]}))await navigator.share({files:[file],text})
  else{
  const link=document.createElement('a')
@@ -87,7 +103,7 @@ function result(){
  }
 }
 render()
-async function makeCard(scale,score,title,levels,labels){
+async function makeCard(scale,score,title,levels,labels,statusLine){
  const canvas=document.createElement('canvas')
  canvas.width=1080;canvas.height=1350
  const c=canvas.getContext('2d')
@@ -100,6 +116,7 @@ async function makeCard(scale,score,title,levels,labels){
  print('TỰ CHẤM   •   '+scale.toUpperCase(),68,180,29)
  print(score,58,347,164,lime)
  print(title,68,427,42)
+ if(statusLine)print(statusLine,68,473,27,lime)
  levels.forEach((level,i)=>{
  const y=537+i*79
  print(drills[i][0],68,y,32)

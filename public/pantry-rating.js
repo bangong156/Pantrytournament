@@ -10,11 +10,15 @@ export const drills=[
  ['Phản công nhanh','Counter','Đón bóng nhanh ở tầm hông và phản công thấp vào nửa sân đã chọn.',[1,3,5,7,9,12,15,17,18],'Giữ vợt phía trước, đánh gọn rồi đưa vợt về tư thế sẵn sàng cho quả kế tiếp.',[214,115,238,38]],
  ['Tăng tốc','Speed up','Từ pha dink, chọn bóng thuận lợi để tăng tốc vào khoảng trống đã chọn. Chỉ tính bóng trong sân.',[1,2,4,6,9,12,15,17,18],'Tập chuỗi 3 quả dink rồi tăng tốc vào khoảng trống. Bỏ qua bóng quá thấp.',[112,115,117,34]]
 ]
-export function rating(counts,gender){
+export function rating(counts,gender,pvnaFinalist=false){
  if(!['nam','nu'].includes(gender)||counts.length!==drills.length||!drills.every((_,i)=>Number.isInteger(counts[i])&&counts[i]>=0&&counts[i]<=20))throw Error('Thiếu kết quả hợp lệ')
  const levels=drills.map((d,i)=>d[3].filter(n=>counts[i]>=n).length)
  const rank=Math.round(levels.reduce((sum,v)=>sum+v,0)/levels.length)
- const grade=n=>((24+Math.max(1,n)-(gender==='nu'?5:0))/10).toFixed(1)
+ const base=gender==='nu'?19:24
+ const grade=n=>((base+Math.max(1,n))/10).toFixed(1)
  const label=n=>n===0?'Dưới '+grade(n):grade(n)+(n===9?'+':'')
- return {levels,score:label(rank),labels:levels.map(label)}
+ // Apply eligibility only to the overall score, preserving drill feedback.
+ const needsFinal=base+rank>30
+ const capped=needsFinal&&pvnaFinalist!==true
+ return {levels,score:capped?'2.9':label(rank),labels:levels.map(label),needsFinal,capped}
 }
