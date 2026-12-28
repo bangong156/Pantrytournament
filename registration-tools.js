@@ -96,7 +96,7 @@ export async function mountLimits(root,db,eventId) {
     <label>Số đội tối đa<input name="slots" type="number" min="1" max="10000" placeholder="Theo nội dung"></label>
     <label><input type="checkbox" name="closed"> Đóng đăng ký sớm</label>
     <button>Lưu điều lệ</button><span role="status"></span></form>
-    <small>Khi đủ đội, đơn mới vào danh sách chờ. Đăng ký tự khóa khi chia bảng, lên lịch hoặc bắt đầu.</small>`;
+    <small>Khi đủ đội, đơn mới vào danh sách chờ. Vẫn nhận đăng ký sau khi chia bảng. Đăng ký đóng khi BTC chủ động đóng hoặc tạo lịch đấu.</small>`;
   const form=box.querySelector('form'),fields=form.elements,msg=form.querySelector('span');
   function fill(r) {
     box.querySelector('summary').textContent='Điều lệ đăng ký · '+capacity(r);

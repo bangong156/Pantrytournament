@@ -298,7 +298,7 @@ export function bindAthleteRegistration(db,onProfileApproved) {
         '<small>'+(entry.contact?esc(entry.contact)+' · ':'')+(entry.paid?'Đã đóng phí':'Chưa đóng phí')+'</small>'+
         (snap?'<details><summary>Khi duyệt · '+fmt(snap.total)+'</summary>'+esc(snap.name1)+' '+fmt(snap.a)+' + '+esc(snap.name2)+' '+fmt(snap.b)+' · '+esc(snap.type)+' · Trần '+fmt(snap.ceiling)+' · Dung sai '+fmt(snap.allowance)+'</details>':'');
       if(active) {
-        if(pending&&r.locked)box.insertAdjacentHTML('beforeend','<small>Đã khóa duyệt vì nội dung đã chia bảng, lên lịch hoặc bắt đầu.</small>');
+        if(pending&&r.locked)box.insertAdjacentHTML('beforeend','<small>Đã khóa duyệt vì đã có lịch đấu hoặc giải không còn ở trạng thái nháp.</small>');
         if(pending&&!r.locked&&!full(r))button(warning?'Duyệt ngoại lệ':partner?'Duyệt & thêm đội':'Duyệt',()=>{
           if(!warning||confirm(s.label+'. Vẫn duyệt cặp này?'))void submit('approve');
         },'');
