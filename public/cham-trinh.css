@@ -1,0 +1,52 @@
+*{box-sizing:border-box}
+body{margin:0;background:#f3f2e9;color:#173626;font:16px/1.45 system-ui,sans-serif;padding:0 14px calc(32px + env(safe-area-inset-bottom))}
+header,main{max-width:510px;margin:auto}
+header,.line,.scale,.actions,.pair,.progress,.fast,.chart{display:flex;justify-content:space-between;align-items:center;gap:9px}
+header{height:64px;font-size:12px;letter-spacing:1px;font-weight:850}
+a{color:inherit;text-decoration:none}
+main{background:#fffef9;border-radius:26px;overflow:hidden;box-shadow:0 14px 50px #183a2c12}
+.hero{background:radial-gradient(ellipse at right bottom,#366443,transparent 70%),#143628;color:white;padding:24px 24px 8px;position:relative}
+small{font-weight:800;font-size:11px;letter-spacing:1.6px;text-transform:uppercase}
+.hero small,em,.card h1{color:#dcfa75;font-style:normal}
+h1{font-size:clamp(37px,10vw,52px);line-height:1.05;letter-spacing:-.045em;margin:14px 0 0;outline:none}
+h2{margin:0;font-size:19px;letter-spacing:-.5px}
+.court{display:block;width:100%;height:clamp(132px,22svh,200px);margin:auto}
+.paper{padding:22px 24px}
+p{font-size:15px;color:#536351;margin:12px 0 18px}
+button{font:inherit;font-weight:720;border-radius:14px;min-height:46px;background:#f0f3e8;color:inherit;border:1px solid #d9dfcd;cursor:pointer;touch-action:manipulation}
+button:active{transform:scale(.98)}
+button:disabled{cursor:default;opacity:.5}
+.pair{margin:12px auto 16px}
+.pair button,.fast button,.progress i{flex:1}
+button[aria-pressed=true]{background:#ddf68a;border-color:#678136}
+.pair button[aria-pressed=true]:before{content:'✓ ';font-weight:bold}
+.primary,#reset{width:100%;min-height:52px}
+.primary{background:#20442e;color:white;border:none}
+details{margin-top:18px;font-size:14px}
+summary{cursor:pointer;font-weight:650}
+.drill h1{font-size:30px}
+.drill em,.drill b{font-size:14px}
+.progress{gap:5px;margin:10px 0 20px}
+.progress i{height:4px;border-radius:4px;background:#ffffff32}
+.progress .on,.chart i{background:#dbf779}
+.task{font-size:16px;color:#243d2e;margin:0 0 14px}
+output{font-size:23px;font-weight:800;font-variant-numeric:tabular-nums}
+.scale{margin:10px 0}
+.scale button,.actions #back{width:48px;flex-shrink:0;font-size:22px}
+input{accent-color:#34592b;min-width:0;flex:1;height:38px;cursor:pointer}
+.actions{margin-top:20px}
+.fast button{min-height:40px;font-size:14px}
+.card h1{font-size:clamp(50px,15vw,78px);margin:10px auto}
+.chart{align-items:end;margin:20px 0 10px;text-align:center;font-size:11px;color:#d1dfcc}
+.chart div{flex:1}
+.chart i{display:block;border-radius:5px;margin-bottom:5px}
+.note{margin-top:0;font-size:14px}
+article{background:#eef3de;padding:16px;border-radius:16px;margin-bottom:14px;font-size:15px}
+article h2{margin:4px 0}
+[role=status]{font-size:14px;overflow-wrap:anywhere;margin-bottom:22px}
+.row{display:grid;grid-template-columns:1fr 50px 74px;align-items:center;text-align:left;width:100%;background:none;border:0;border-bottom:1px solid #dde2d7;border-radius:0;font-size:14px}
+.row span:nth-child(2){color:#647562;text-align:center;font-weight:500}
+.row b{text-align:right}
+#reset{margin-top:18px}
+@media(max-height:740px),(max-width:360px){header{height:48px}.hero,.paper{padding:16px}.court{height:116px}.progress{margin:6px 0}.actions{margin-top:12px}.drill h1{font-size:25px}}
+@media(prefers-reduced-motion:reduce){.court circle:has(animateMotion){display:none}}

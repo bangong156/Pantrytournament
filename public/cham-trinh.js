@@ -1,0 +1,114 @@
+import {drills,rating} from './pantry-rating.js'
+const app=document.querySelector('#app')
+let gender='',counts=[],step=-1,editing=false
+const positions=['Khai cuộc','Kiểm soát','Tốc độ']
+function court([x,y,a,b],hero=false){
+ const path='M'+x+' '+y+' Q'+((x+a)/2-31)+' '+(b-16)+' '+a+' '+b
+ return `<svg class="court" aria-hidden="true" viewBox="0 0 360 180">
+ <defs><radialGradient id="ball" cx="30%" cy="20%" r="83%"><stop stop-color="#f6ff9c"/><stop offset=".7" stop-color="#d1f345"/><stop offset="1" stop-color="#94b42b"/></radialGradient></defs>
+ <path fill="#41715b" d="M94 14H266L316 164H44Z"/><path fill="#739575" d="M78 62H282L298 109H62Z"/>
+ <path stroke="#eef5d4" stroke-width="1.6" fill="none" d="M94 14H266L316 164H44ZM78 62H282M62 109H298M180 14V62M180 109V164"/>
+ <path d="M64 78H296V86H64Z" fill="#102d24" opacity=".85"/><path d="M64 78H296" stroke="white" stroke-width="2"/>
+ <circle cx="${a}" cy="${b}" r="15" fill="#deff7433" stroke="#edff97"/><circle cx="${a}" cy="${b}" r="5" fill="#deff74"/>
+ <path d="${path}" stroke="#f9ffcd" stroke-width="2" stroke-dasharray="5 5" fill="none"/>
+ <circle r="5" fill="#e7ff68"><animateMotion dur="2.4s" repeatCount="2" path="${path}"/></circle>
+ <g transform="translate(${x} ${y}) scale(${hero?1:.26}) rotate(-20)">
+ <circle r="35" fill="url(#ball)"/><g fill="#566d1c">
+ <circle r="5"/><circle cy="-20" r="5"/><circle cy="20" r="5"/><ellipse cx="21" rx="4" ry="5"/><ellipse cx="-21" rx="4" ry="5"/>
+ ${[45,135,225,315].map(n=>'<ellipse transform="rotate('+n+')" cx="25" rx="3.5" ry="5"/>').join('')}</g></g></svg>`
+}
+const info=`<details><summary>Cách tính điểm</summary><p>Mỗi bài có 9 mốc kỹ thuật. Mỗi mốc đạt được tính 1 bậc, chưa đạt mốc đầu tính 0. Lấy trung bình 9 bài rồi làm tròn đến bậc gần nhất.</p><p>Theo barem nội bộ Pantry, nam từ 2.5 đến 3.3+, nữ từ 2.0 đến 2.8+. Cùng số bóng đạt, thang nữ thấp hơn 0.5. Đây là điểm kỹ thuật tham khảo, chưa xét thành tích thi đấu.</p></details>`
+function render(){
+ if(step<0){
+ app.innerHTML=`<section class="hero"><small>09 BÀI THỬ &nbsp; / &nbsp; PICKLEBALL</small><h1>Bạn đang ở<br><em>trình nào?</em></h1>${court([72,133,228,32],true)}</section>
+ <section class="paper"><h2>Chọn thang điểm</h2><div class="pair">${['nam','nu'].map((v,i)=>`<button data-g="${v}" aria-pressed="${gender===v}">${i?'Nữ':'Nam'}</button>`).join('')}</div>
+ <p>9 bài thử, mỗi bài 20 quả. Bạn có thể ước lượng theo những buổi chơi gần nhất hoặc nhập kết quả tập thật trên sân.</p>
+ <button class="primary" id="start" ${gender?'':'disabled'}>Bắt đầu chấm trình &nbsp; →</button>${info}</section>`
+ app.querySelectorAll('[data-g]').forEach(btn=>btn.onclick=()=>{gender=btn.dataset.g;app.querySelectorAll('[data-g]').forEach(b=>b.setAttribute('aria-pressed',b===btn));app.querySelector('#start').disabled=false})
+ app.querySelector('#start').onclick=()=>go(0)
+ }else if(step<drills.length)quiz()
+ else result()
+}
+function go(i){step=i;render();window.scrollTo(0,0);app.querySelector('h1').tabIndex=-1;app.querySelector('h1').focus({preventScroll:true})}
+function quiz(){
+ const [name,en,task,, ,coords]=drills[step]
+ app.innerHTML=`<section class="hero drill"><div class="line"><small>${positions[Math.floor(step/3)]}</small><b>0${step+1} / 09</b></div>
+ <div class="progress">${drills.map((_,i)=>`<i class="${i<=step?'on':''}"></i>`).join('')}</div>
+ <h1>${name}</h1><em>${en}</em>${court(coords)}</section>
+ <section class="paper"><p class="task">${task}</p><div class="line"><h2>Số quả đạt</h2><output for="hits" aria-live="polite"></output></div>
+ <div class="scale"><button aria-label="Giảm một quả" id="less">−</button><input type="range" id="hits" aria-label="Số quả đạt trên 20" min="0" max="20" value="${counts[step]??10}"><button aria-label="Tăng một quả" id="more">+</button></div>
+ <div class="fast">${[0,5,10,15,20].map(n=>`<button data-n="${n}">${n}</button>`).join('')}</div>
+ <div class="actions"><button id="back" aria-label="Quay lại">←</button><button class="primary" id="next">${editing?'Cập nhật thẻ':step===8?'Xem thẻ trình':'Tiếp theo'} &nbsp; →</button></div></section>`
+ const range=app.querySelector('input'),next=app.querySelector('#next')
+ function set(n){
+ counts[step]=n
+ if(n!=null)range.value=n
+ app.querySelector('output').textContent=(n??'—')+' / 20'
+ next.disabled=n==null
+ app.querySelectorAll('[data-n]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.n)===n))
+ }
+ range.oninput=range.onchange=range.onclick=()=>set(Number(range.value))
+ app.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>set(Number(b.dataset.n)))
+ app.querySelector('#less').onclick=()=>set(Math.max(0,Number(range.value)-1))
+ app.querySelector('#more').onclick=()=>set(Math.min(20,Number(range.value)+1))
+ app.querySelector('#back').onclick=()=>go(editing?9:step-1)
+ next.onclick=()=>go(editing?9:step+1)
+ set(counts[step])
+}
+function result(){
+ const {levels,score,labels}=rating(counts,gender)
+ const strong=levels.indexOf(Math.max(...levels)),weak=levels.indexOf(Math.min(...levels)),even=levels[strong]===levels[weak]
+ const title=even?'Đồng đều cả 9 bài':'Điểm mạnh · '+drills[strong][0]
+ const scale=gender==='nam'?'Nam':'Nữ'
+ app.innerHTML=`<section class="hero card"><small>THẺ TRÌNH &nbsp; / &nbsp; ${scale} &nbsp; · &nbsp; TỰ CHẤM</small><h1>${score}</h1><strong>${title}</strong>
+ <div class="chart">${levels.map((n,i)=>`<div><i style="height:${4+n*9}px"></i>${i+1}</div>`).join('')}</div></section>
+ <section class="paper"><p class="note">Điểm kỹ thuật tham khảo. Điểm trên hồ sơ VĐV vẫn giữ nguyên.</p>
+ <article><small>BUỔI TẬP TIẾP THEO</small><h2>${drills[weak][0]}</h2>${drills[weak][4]}</article>
+ <button class="primary" id="share">Chia sẻ thẻ trình ↗</button><div role="status"></div>
+ <h2>9 bài kỹ thuật</h2><p>Chạm vào từng bài để sửa số quả đạt.</p>
+ ${drills.map(([name],i)=>`<button class="row" data-edit="${i}"><span>${i+1}. ${name}</span><span>${counts[i]}/20</span><b>${labels[i]} ›</b></button>`).join('')}
+ ${info}<button id="reset">Chấm lại từ đầu</button></section>`
+ app.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{editing=true;go(Number(b.dataset.edit))})
+ app.querySelector('#reset').onclick=()=>{editing=false;counts=[];gender='';go(-1)}
+ app.querySelector('#share').onclick=async()=>{
+ const text='THE PANTRY • Điểm tự chấm '+scale+' '+score+'\n'+title+'\n'+location.origin+location.pathname
+ const status=app.querySelector('[role=status]')
+ try{
+ const file=await makeCard(scale,score,title,levels,labels)
+ if(navigator.canShare?.({files:[file]}))await navigator.share({files:[file],text})
+ else{
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(file);link.download=file.name;link.click()
+ setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+ status.textContent='Đã tạo ảnh thẻ trình. Bạn có thể gửi ảnh này cho bạn bè.'
+ }
+ }
+ catch(e){if(e.name!=='AbortError')status.textContent=text}
+ }
+}
+render()
+async function makeCard(scale,score,title,levels,labels){
+ const canvas=document.createElement('canvas')
+ canvas.width=1080;canvas.height=1350
+ const c=canvas.getContext('2d')
+ const lime='#dcfa75',green='#143628'
+ function print(value,x,y,size,color='white'){
+ c.fillStyle=color;c.font='bold '+size+'px system-ui, sans-serif';c.fillText(value,x,y)
+ }
+ c.fillStyle=green;c.fillRect(0,0,1080,1350)
+ print('THE PANTRY    /    PICKLEBALL',68,95,33,lime)
+ print('TỰ CHẤM   •   '+scale.toUpperCase(),68,180,29)
+ print(score,58,347,164,lime)
+ print(title,68,427,42)
+ levels.forEach((level,i)=>{
+ const y=537+i*79
+ print(drills[i][0],68,y,32)
+ c.fillStyle='#365847';c.fillRect(440,y-22,340,18)
+ c.fillStyle=lime;c.fillRect(440,y-22,340*level/9,18)
+ c.textAlign='right';print(labels[i],1012,y,32,lime);c.textAlign='left'
+ })
+ print('Điểm tham khảo    •    giaipantry.com/cham-trinh.html',68,1280,30)
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve))
+ if(!blob)throw Error('PNG')
+ return new File([blob],'Pantry-Cham-Trinh.png',{type:'image/png'})
+}
