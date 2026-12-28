@@ -1,7 +1,8 @@
 import {randomInt,randomUUID} from 'node:crypto';
 import {dependencies} from './video-create.js';
 import {VideoError,capability,digest,validUUID} from '../../server/video-security.js';
-import {requireVideoSessionMatch,requireOpenMatch,stopSession} from '../../server/video-match.js';
+import {requireVideoSessionMatch,requireOpenMatch,requireAutoCourt,stopSession} from '../../server/video-match.js';
+import {provisionVideo} from '../../server/video-provision.js';
 
 const current=room=>room&&Date.parse(room.expires_at)>Date.now();
 const reply=(statusCode,body)=>({statusCode,headers:{'Content-Type':'application/json','Cache-Control':'no-store'},body:JSON.stringify(body)});
@@ -37,27 +38,57 @@ export function createHandler(resolve=dependencies){
           if(!await db.unpair(id,device.tournament_id))throw new VideoError(409,'Cần dừng phiên LIVE trước khi rời giải.');
           return reply(200,{disconnected:true});
         }
-        if(!device.armed)return reply(200,{assignment:null});
-        const row=await db.assignment(id);
-        if(!row||row.tournament_id!==device.tournament_id||row.device_id!==id)return reply(200,{assignment:null});
+        const standby=(extra={})=>reply(200,{court:device.court_number??null,assignment:null,...extra});
+        if(!device.armed)return standby();
+        let row=await db.assignment(id);
+        if(!row&&device.court_number){
+          // The phone does not get to choose a court, match or operator.
+          const target=await db.autoTarget(id);
+          if(!target||target.device_id!==id||target.tournament_id!==device.tournament_id||
+              target.bound_by!==device.bound_by||target.court_number!==device.court_number||
+              target.status!=='playing'||!validUUID(target.id)||!validUUID(target.event_id))return standby();
+          if(target.paused)return standby({paused:true});
+          requireOpenMatch(target);
+          try{
+            await db.authorizePublisher({created_by:device.bound_by,tournament_id:device.tournament_id});
+            await db.rate('video-auto:'+id,5);
+            // Expired QR sessions from an earlier round must not occupy a
+            // court forever. A concurrent renewal wins via stopSession's CAS.
+            const old=await db.activeMatch(target.id);
+            if(old){
+              if(old.tournament_id!==target.tournament_id||old.event_id!==target.event_id||
+                (Date.parse(old.cleanup_after)>Date.now()&&Date.parse(old.hard_expires_at)>Date.now()))
+                return standby({busy:true});
+              await stopSession({repository:db,stream},old);
+            }
+            const created=await provisionVideo({repository:db,stream,box},target,device.bound_by,id,{automatic:true});
+            row=created.ready;
+          }catch(error){
+            if(error.status===409)return standby({busy:true});
+            if(error.status===403)return standby({blocked:true});
+            throw error;
+          }
+        }
+        if(!row||row.tournament_id!==device.tournament_id||row.device_id!==id)return standby();
         if(Date.parse(row.cleanup_after)<=Date.now()||Date.parse(row.hard_expires_at)<=Date.now()){
           await stopSession({repository:db,stream},row);
-          return reply(200,{assignment:null});
+          return standby();
         }
-        if(row.status!=='ready')return reply(200,{assignment:null,busy:true});
+        if(row.status!=='ready')return standby({busy:true});
         let match;
         try{
           match=await requireVideoSessionMatch(db,row);
           requireOpenMatch(match);
+          requireAutoCourt(row,match);
         }catch(error){
           if(![400,404,409].includes(error.status))throw error;
           await stopSession({repository:db,stream},row);
-          return reply(200,{assignment:null});
+          return standby();
         }
         const {invite}=box.open(row.credentials_ciphertext);
-        return reply(200,{assignment:{session_id:row.id,token:invite,match_code:match.match_code,court:match.court_number}});
+        return standby({assignment:{session_id:row.id,token:invite,match_code:match.match_code,court:match.court_number}});
       }
-      if(!validUUID(tid)||!['board','code','unpair','stop'].includes(action))invalid();
+      if(!validUUID(tid)||!['board','code','unpair','stop','bind'].includes(action))invalid();
       const bearer=/^Bearer (\S+)$/i.exec(event.headers?.authorization||event.headers?.Authorization||'')?.[1];
       if(!bearer)throw new VideoError(401,'Vui lòng đăng nhập lại.');
       const user=await db.staff(bearer,null,tid);
@@ -75,10 +106,16 @@ export function createHandler(resolve=dependencies){
         if(!validUUID(body.session_id))invalid();
         const row=await db.get(body.session_id);
         if(!row||row.tournament_id!==tid)throw new VideoError(404,'Không tìm thấy phiên LIVE trong giải.');
-        await stopSession({repository:db,stream},row);
+        await stopSession({repository:db,stream},row,true);
         return reply(200,{status:'ended'});
       }
       if(!validUUID(id))invalid();
+      if(action==='bind'){
+        const court=body.court;
+        if(court!==null&&(!Number.isSafeInteger(court)||court<1||court>2147483647))invalid();
+        if(!await db.bind(id,tid,court,user))throw new VideoError(409,'Kiểm tra số sân, hạn ghép máy và dừng phiên cũ trước khi đổi sân.');
+        return reply(200,{court});
+      }
       if(!await db.unpair(id,tid))throw new VideoError(409,'Dừng LIVE trước khi ngắt máy.');
       return reply(200,{disconnected:true});
     }catch(error){

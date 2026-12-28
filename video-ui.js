@@ -76,7 +76,7 @@ export function publisher({media,session,recording,clips,message,score=()=>{},do
   const request=action=>({action,session_id,token});
   const peer=new RTCPeerConnection({bundlePolicy:'max-bundle'});
   let expiry,interval,deadline,disconnect,watchdog,pending,stopRecording,stopped=false,started=false;
-  const stop=async(reason='',leaving=false)=>{
+  const stop=async(reason='',leaving=false,manual=false)=>{
     if(stopped)return;
     stopped=true;
     clearTimeout(expiry);clearInterval(interval);clearTimeout(deadline);clearTimeout(disconnect);clearTimeout(watchdog);
@@ -88,7 +88,7 @@ export function publisher({media,session,recording,clips,message,score=()=>{},do
     message('Đang dừng LIVE…');
     let failure;
     for(let n=0;n<3;n++){
-      try{await post('video-broadcast',request('stop'));failure=null;break;}
+      try{await post('video-broadcast',{...request('stop'),manual});failure=null;break;}
       catch(error){
         failure=error;
         if([400,403,404,410].includes(error.status))break;

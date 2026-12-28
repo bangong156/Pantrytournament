@@ -55,7 +55,7 @@ test('homepage snapshot retrieves courts for the requested sessions, separate fr
   const match=await repo.match('m');
   const [details]=await repo.playbackSnapshot(['s1','s2']);
   assert.equal(details.court_number,3);assert.equal(details.event_id,match.event_id);
-  assert.equal(requests[0].searchParams.get('select'),'id,event_id,tournament_id,match_code,team1_id,team2_id,status,completed_at,court_number,team1_score,team2_score');
+  assert.equal(requests[0].searchParams.get('select'),'id,event_id,tournament_id,match_code,team1_id,team2_id,status,completed_at,started_at,court_number,team1_score,team2_score');
   assert.equal(requests[1].searchParams.get('id'),'in.(s1,s2)');
   assert.equal(requests[1].searchParams.get('order'),'court_number.asc');
   assert.equal(requests.length,2);

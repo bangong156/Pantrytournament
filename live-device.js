@@ -20,7 +20,7 @@ export function renderLiveDevice(app){
         <label>Mã kết nối<input name="code" inputmode="numeric" autocomplete="off" maxlength="8" required pattern="[0-9]{8}" placeholder="8 chữ số"></label>
       </div>
       <label class="cam-opt"><input name="recording" type="checkbox" checked> Ghi hình và đăng video xem lại công khai</label>
-      <p class="cam-hint">Khi máy sẵn sàng, điều hành có thể phát hình và âm thanh của sân. Giữ trang mở đến khi tải video xong.</p>
+      <p class="cam-hint">Khi được gắn sân và bật camera, máy tự phát hình và âm thanh khi trọng tài bắt đầu trận. Giữ trang mở đến khi tải video xong.</p>
       <button type="submit" disabled>Kết nối máy</button>
       <button type="button" class="cam-plain" data-refresh>Tải lại danh sách</button>
       <p class="cam-error" role="alert"></p>
@@ -96,10 +96,14 @@ export function renderLiveDevice(app){
     const current=device,ready=!!media&&!portrait.matches;
     polling=true;
     try{
-      const result=await post('video-device',deviceRequest('poll'),null,AbortSignal.timeout(10000));
+      const result=await post('video-device',deviceRequest('poll'),null,AbortSignal.timeout(23000));
       if(current!==device||closing||session)return;
+      $('[data-slot]').textContent=slotName(device.slot)+(result.court?' · Sân '+result.court+' · Tự động':' · Thủ công');
       if(ready&&media&&!portrait.matches&&result.assignment)begin(result.assignment);
-      else say(!media?'Đã kết nối · Chưa bật camera':portrait.matches?'Chờ xoay ngang máy':result.busy?'Đang đồng bộ phiên cũ…':'Sẵn sàng · Chờ gán trận');
+      else say(!media?'Đã kết nối · Chưa bật camera':portrait.matches?'Chờ xoay ngang máy':
+        result.blocked?'Quyền điều hành đã hết. Cần gắn lại sân.':
+        result.busy?'Đang đồng bộ phiên cũ…':result.paused?'Đã dừng trận này · Chờ trận kế tiếp':
+        result.court?'Sẵn sàng · Chờ trọng tài bắt đầu':'Sẵn sàng · Chờ gán sân hoặc trận');
     }catch(e){
       if(current!==device||closing)return;
       if(e.status===403){reset();error.textContent=e.message;return;}
@@ -138,7 +142,7 @@ export function renderLiveDevice(app){
     finally{arm.disabled=false;leave.disabled=!!session;}
   };
   stop.onclick=async()=>{
-    if(session){stop.disabled=true;await session.stop();return;}
+    if(session){stop.disabled=true;await session.stop('Đã dừng trận này.',false,true);return;}
     release();controls();say('Đã tắt camera và micro.');schedule(0);
   };
   leave.onclick=async()=>{

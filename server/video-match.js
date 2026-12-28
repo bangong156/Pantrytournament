@@ -34,11 +34,21 @@ export function finalDeadline(match,now=Date.now()){
   return (Number.isFinite(completed)?Math.min(now,completed):now)+5000;
 }
 
-export async function stopSession({repository,stream},row){
+// Historical sessions can still upload after the court changes. Only enforce
+// this during provisioning, publishing and lease renewal.
+export function requireAutoCourt(row,match){
+  if(row.auto_court!=null && (match.court_number!==row.auto_court ||
+      (match.started_at??null)!==(row.auto_started_at??null) ||
+      !['playing','completed'].includes(match.status))){
+    throw new VideoError(409,'Trận đã đổi sân, bị hủy hoặc bắt đầu lại.');
+  }
+}
+
+export async function stopSession({repository,stream},row,manual=false){
   if(row.status==='ended')return;
   if(['creating','publishing'].includes(row.status)&&Date.parse(row.cleanup_after)>Date.now())
     throw new VideoError(409,'Máy đang kết nối. Thử dừng lại sau vài giây.');
-  const stopping=await repository.cas(row,{status:'stopping',cleanup_after:new Date().toISOString()});
+  const stopping=await repository.cas(row,{status:'stopping',...(manual&&row.auto_court?{manual_stop:true}:{}),cleanup_after:new Date().toISOString()});
   if(!stopping)throw new VideoError(409,'Phiên LIVE vừa thay đổi. Vui lòng thử lại.');
   if(stopping.input_uid)await stream.remove(stopping.input_uid);
   if(!await repository.cas(stopping,{status:'ended',ended_at:new Date().toISOString(),credentials_ciphertext:null,playback_url:null}))

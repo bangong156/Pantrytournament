@@ -1,5 +1,5 @@
 import {dependencies} from './video-create.js';
-import {requireVideoSessionMatch,requireOpenMatch,finalDeadline,stopSession} from '../../server/video-match.js';
+import {requireVideoSessionMatch,requireOpenMatch,requireAutoCourt,finalDeadline,stopSession} from '../../server/video-match.js';
 import {VideoError,matchesToken,validUUID} from '../../server/video-security.js';
 
 export function createHandler(resolve=dependencies){return async function handler(event){
@@ -18,6 +18,10 @@ export function createHandler(resolve=dependencies){return async function handle
     if(body.action==='heartbeat'){
       if(!['connecting','live'].includes(row.status)||!(Date.parse(row.lease_expires_at)>Date.now())||!(Date.parse(row.hard_expires_at)>Date.now()))throw new VideoError(410,'Phiên LIVE đã hết hạn. Hãy tạo QR mới.');
       const match=await requireVideoSessionMatch(repository,row);
+      try{requireAutoCourt(row,match);}catch{
+        await stopSession({repository,stream},row);
+        return reply(200,{status:'ended',stop_after_ms:0});
+      }
       const now=Date.now(),deadline=finalDeadline(match,now);
       if(deadline!==null&&deadline<=now){
         await stopSession({repository,stream},row);
@@ -30,19 +34,23 @@ export function createHandler(resolve=dependencies){return async function handle
         match_code:match.match_code,court:match.court_number,score:[match.team1_score,match.team2_score]});
     }
     if(body.action==='stop'){
-      await stopSession({repository,stream},row);
+      await stopSession({repository,stream},row,body.manual===true);
       return reply(200,{status:'ended'});
     }
     if(row.status!=='ready')throw new VideoError(409,'QR này đã được sử dụng hoặc phiên LIVE đã kết thúc.');
     if(Date.parse(row.invite_expires_at)<=Date.now()||Date.parse(row.hard_expires_at)<=Date.now())throw new VideoError(410,'QR đã hết hạn. Hãy nhờ quản trị viên tạo phiên mới.');
     if(typeof body.sdp!=='string'||body.sdp.length>100000||!body.sdp.startsWith('v=0'))throw new VideoError(400,'Không thể đọc kết nối camera.');
-    requireOpenMatch(await requireVideoSessionMatch(repository,row));
+    const before=await requireVideoSessionMatch(repository,row);
+    requireOpenMatch(before);
+    requireAutoCourt(row,before);
     const publishing=await repository.cas(row,{status:'publishing',cleanup_after:new Date(Date.now()+60000).toISOString()});
     if(!publishing)throw new VideoError(409,'QR này đang được sử dụng.');
     try{
       const credentials=box.open(publishing.credentials_ciphertext);
       const result=await stream.publish(credentials.publish,body.sdp);
-      requireOpenMatch(await requireVideoSessionMatch(repository,publishing));
+      const after=await requireVideoSessionMatch(repository,publishing);
+      requireOpenMatch(after);
+      requireAutoCourt(publishing,after);
       const expires=new Date(Math.min(Date.now()+60000,Date.parse(row.hard_expires_at))).toISOString();
       const connecting=await repository.cas(publishing,{status:'connecting',recording:body.recording===true,credentials_ciphertext:box.seal({publish:credentials.publish,session:result.session}),lease_expires_at:expires,cleanup_after:expires});
       if(!connecting)throw new VideoError(409,'Phiên LIVE đã thay đổi.');

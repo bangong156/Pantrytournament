@@ -24,3 +24,14 @@ export async function courtConflictMessage(client,matchId,error) {
   }
   return 'Sân vừa có trận khác bắt đầu. Vui lòng kiểm tra lại sân.';
 }
+
+// Shared by the opening-serve dialog and the managed knockout scorekeeper.
+export function refereeCourtPicker(match,count){
+  const current=match.court_number??null;
+  const choices=courtOptions(current,count);
+  return `<label class="ref-court">Sân thi đấu<select name="court" required>
+    ${current==null?'<option value="" selected disabled>Chọn sân</option>':''}
+    ${choices.map(n=>'<option value="'+n+'" '+(current===n?'selected':'')+'>Sân '+n+'</option>').join('')}
+    ${current==null?'<option value="0">Chưa xếp sân · Không tự phát</option>':''}
+  </select><small>Camera gắn với sân sẽ tự phát khi bắt đầu trận.</small></label>`;
+}

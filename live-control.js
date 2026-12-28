@@ -1,4 +1,5 @@
 import {post} from './video-ui.js';
+import {courtOptions} from './match-courts.js';
 import './live-camera.css';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
 const number=n=>String(n).padStart(2,'0');
@@ -15,7 +16,7 @@ export function mountCameras({host,client,tournament,event,isCurrent}){
       <div><small>MÃ KẾT NỐI GIẢI</small><b data-code>•••• ••••</b><span data-expiry></span></div>
       <div class="cam-buttons"><button data-show hidden>Hiện mã</button><button data-code-new disabled>Tạo mã</button></div>
     </section>
-    <p>Mở <b>giaipantry.com/livedevice</b> trên mỗi điện thoại. Chọn cùng giải, nhập mã và bật camera. Chỉ chia sẻ mã với người phụ trách quay.</p>
+    <p>Mở <b>giaipantry.com/livedevice</b> trên mỗi điện thoại, nhập mã và bật camera. Gắn máy với sân thực tế một lần. Máy sẽ tự phát khi trọng tài bắt đầu trận trên sân đó, ở mọi nội dung trong giải.</p>
     <div class="cam-heading"><h2 data-total>Thiết bị</h2><button class="secondary" data-reload>Làm mới</button></div>
     <p class="cam-feedback" role="status"></p>
     <div data-devices>Đang tải thiết bị…</div>
@@ -45,7 +46,9 @@ export function mountCameras({host,client,tournament,event,isCurrent}){
     const games=matches.filter(m=>m.event_id===event.id&&!assigned.has(m.id));
     const live=s=>s.status==='live'&&Date.parse(s.cleanup_after)>now;
     $('[data-total]').textContent=devices.length+'/10 máy · '+sessions.filter(live).length+' LIVE';
-    const choices=new Map([...list.querySelectorAll('select')].map(s=>[s.dataset.choice,s.value]));
+    const choices=new Map([...list.querySelectorAll('[data-choice]')].map(s=>[s.dataset.choice,s.value]));
+    const edits=new Map([...list.querySelectorAll('select[data-pin]')].map(s=>[s.dataset.pin,{saved:s.dataset.saved,value:s.value}]));
+    const occupied=new Map(devices.filter(d=>d.court_number).map(d=>[d.court_number,d.slot]));
     const sessionInfo=s=>{
       const m=matches.find(m=>m.id===s.match_id);
       const expired=Date.parse(s.cleanup_after)<=now;
@@ -57,26 +60,56 @@ export function mountCameras({host,client,tournament,event,isCurrent}){
     const markup=devices.map(d=>{
       const s=sessions.find(s=>s.device_id===d.id);
       const ready=Date.parse(d.last_seen_at)>now-25000&&Date.parse(d.expires_at)>now;
-      const text=!ready?'Ngoại tuyến':d.armed?'Sẵn sàng':'Chờ bật camera';
+      const text=!ready?'Ngoại tuyến':!d.armed?'Chờ bật camera':d.paused?'Chờ trận sau':'Sẵn sàng';
+      const court=d.court_number;
+      const options=courtOptions(null,tournament.court_count).map(n=>{
+        const slot=occupied.get(n),taken=slot&&slot!==d.slot;
+        return '<option value="'+n+'" '+(taken?'disabled ':'')+(n===court?'selected':'')+'>Sân '+n+(taken?' · Máy '+number(slot):'')+'</option>';
+      }).join('');
+      const current=court&&matches.find(m=>m.status==='playing'&&m.court===court);
       return `<article class="cam-unit"><div class="cam-heading"><h3>Máy ${number(d.slot)}</h3>
         ${!s?'<span class="cam-state '+(ready&&d.armed?'armed':'')+'">'+text+'</span>':''}</div>
         <small>${d.recording?'Ghi và lưu video':'Chỉ phát trực tiếp'}</small>
+        ${court?'<strong class="cam-pinned">Sân '+court+' · Tự động</strong>':''}
         ${s?sessionInfo(s):`
+        <label>Phát theo sân
+          <select data-pin="${d.id}" data-saved="${court||''}">
+            <option value="">Thủ công · Gán từng trận</option>${options}
+          </select>
+        </label>
+        <button data-bind="${d.id}" data-paused="${!!d.paused}" disabled>${court?'Lưu thay đổi':'Gắn sân'}</button>
+        ${court?`<p>${d.paused?'Đã dừng trận này. Máy sẽ tự phát trận tiếp theo.':current?esc(current.event+' · '+label(current)):'Chờ trọng tài bắt đầu trận trên sân '+court+'.'}</p>
+          <button class="cam-plain" data-unpair="${d.id}">Ngắt máy</button>`:`
         <label>Gán trận · ${esc(event.name)}
         <select data-choice="${d.id}" ${!ready||!d.armed||!games.length?'disabled':''}>
           <option value="">${games.length?'Chọn trận đấu':'Chưa có trận trống'}</option>
           ${games.map(m=>'<option value="'+m.id+'">'+(m.status==='playing'?'● ':'')+esc(label(m))+'</option>').join('')}
         </select></label>
-        <div class="cam-buttons"><button data-assign="${d.id}" disabled>Gán và phát</button><button class="cam-plain" data-unpair="${d.id}">Ngắt máy</button></div>`}
+        <div class="cam-buttons"><button data-assign="${d.id}" disabled>Gán và phát</button><button class="cam-plain" data-unpair="${d.id}">Ngắt máy</button></div>`}`}
       </article>`;
     }).join('');
     if(markup!==previous){
       previous=markup;
       list.innerHTML=markup||'<div class="cam-empty">Chưa có máy kết nối. Mỗi điện thoại chọn một số máy riêng từ 01 đến 10.</div>';
-      for(const select of list.querySelectorAll('select')){
+      for(const select of list.querySelectorAll('[data-choice]')){
         select.value=choices.get(select.dataset.choice)||'';
         const button=select.closest('article').querySelector('[data-assign]');
-        select.onchange=()=>button.disabled=select.disabled||!select.value;
+        select.onchange=()=>button.disabled=select.disabled||!select.value||!!select.closest('article').querySelector('[data-pin]').value;
+      }
+      for(const select of list.querySelectorAll('select[data-pin]')){
+        const prev=edits.get(select.dataset.pin),saved=select.dataset.saved;
+        if(prev?.saved===saved&&[...select.options].some(o=>o.value===prev.value&&!o.disabled))select.value=prev.value;
+        const unit=select.closest('article'),button=unit.querySelector('[data-bind]'),manual=unit.querySelector('[data-choice]');
+        select.onchange=()=>{
+          const same=select.value===saved,paused=button.dataset.paused==='true';
+          button.disabled=same&&!paused;
+          button.textContent=same&&paused?'Phát lại trận này':select.value?'Gắn sân '+select.value:saved?'Chuyển sang thủ công':'Gắn sân';
+          if(manual){
+            manual.closest('label').hidden=!!select.value;
+            unit.querySelector('[data-assign]').hidden=!!select.value;
+            manual.onchange();
+          }
+        };
         select.onchange();
       }
     }
@@ -106,9 +139,18 @@ export function mountCameras({host,client,tournament,event,isCurrent}){
   };
   $('.cam-admin').onclick=e=>{
     const b=e.target.closest('button');if(!b||busy)return;
-    const {assign,stop,unpair}=b.dataset;
+    const {assign,stop,unpair,bind}=b.dataset;
+    if(bind){
+      const court=Number(b.closest('article').querySelector('[data-pin]').value)||null;
+      const game=court&&board.matches.find(m=>m.status==='playing'&&m.court===court);
+      if(game&&!confirm('Sân '+court+' đang có trận '+game.code+'. Gắn máy và phát ngay khi camera sẵn sàng?'))return;
+      refresh(async()=>{
+        await call('bind',{device_id:bind,court});
+        return court?'Đã bật tự động cho sân '+court+'.':'Đã chuyển sang gán trận thủ công.';
+      });
+    }
     if(assign){
-      const match_id=b.closest('article').querySelector('select').value;
+      const match_id=b.closest('article').querySelector('[data-choice]').value;
       if(!match_id)return;
       refresh(async()=>{
         await call('assign',{device_id:assign,match_id,event_id:event.id},'video-create');

@@ -1,8 +1,8 @@
-import {randomUUID} from 'node:crypto';
+import {provisionVideo} from '../../server/video-provision.js';
 import {videoRepository} from '../../server/video-repository.js';
 import {cloudflareStream} from '../../server/cloudflare-stream.js';
-import {requireVideoMatch,requireVideoSessionMatch,requireOpenMatch} from '../../server/video-match.js';
-import {VideoError,capability,digest,secretBox,validUUID} from '../../server/video-security.js';
+import {requireVideoMatch,requireOpenMatch} from '../../server/video-match.js';
+import {VideoError,secretBox,validUUID} from '../../server/video-security.js';
 
 export function dependencies(){
   const env=process.env;
@@ -54,6 +54,7 @@ export function createHandler(getDependencies=dependencies){
         if(!validUUID(camera)||match.tournament_id!==payload.tournament_id||match.event_id!==payload.event_id)
           throw new VideoError(409,'Kiểm tra lại giải và nội dung trước khi gán máy.');
         const device=await repository.device(camera);
+        if(device?.court_number)throw new VideoError(409,'Máy đã cố định theo sân. Chuyển sang thủ công trước khi gán trận.');
         if(!device||device.tournament_id!==match.tournament_id||!device.armed||
           !(Date.parse(device.last_seen_at)>Date.now()-25000)||!(Date.parse(device.expires_at)>Date.now()))
           throw new VideoError(409,'Máy không còn sẵn sàng. Hãy kiểm tra kết nối camera.');
@@ -76,45 +77,12 @@ export function createHandler(getDependencies=dependencies){
           throw new VideoError(409,'Phiên LIVE đã thay đổi. Vui lòng thử lại.');
         }
       }
-      const now=Date.now(),invite=capability();
-      const row=await repository.insert({
-        id:randomUUID(),match_id:match.id,event_id:match.event_id,tournament_id:match.tournament_id,
-        created_by:userId,status:'creating',invite_hash:digest(invite),...(camera?{device_id:camera}:{}),
-        invite_expires_at:new Date(now+(camera?90000:10*60000)).toISOString(),
-        hard_expires_at:new Date(now+4*3600000).toISOString(),
-        cleanup_after:new Date(now+60000).toISOString()
+      const {ready,invite}=await provisionVideo({repository,stream,box},match,userId,camera,{
+        stage:value=>{operation=value;},logFailure
       });
-      let input;
-      try{
-        operation='Cloudflare';
-        input=await stream.create(row);
-        operation='database';
-        requireOpenMatch(await requireVideoSessionMatch(repository,row));
-        const ready=await repository.cas(row,{
-          status:'ready',input_uid:input.uid,credentials_ciphertext:box.seal({publish:input.publish,...(camera?{invite}:{})}),
-          playback_url:input.playback,cleanup_after:row.invite_expires_at
-        });
-        if(!ready)throw new VideoError(409,'Phiên LIVE đã thay đổi. Vui lòng thử lại.');
-        if(camera)return reply(201,{session_id:ready.id,status:ready.status});
-        return reply(201,{session_id:ready.id,status:ready.status,invite_token:invite,invite_expires_at:ready.invite_expires_at,
-          broadcaster_url:`/?broadcaster=1#session=${ready.id}&token=${invite}`});
-      }catch(error){
-        // Keep uncertain provider creations reserved for reconciliation. Never
-        // release the active-match slot before a known input has been deleted.
-        if(input){
-          let removed=false;
-          try{await stream.remove(input.uid);removed=true;}catch(error){logFailure('Cloudflare',error);}
-          try{
-            const current=await repository.get(row.id);
-            if(current&&['creating','ready'].includes(current.status)){
-              await repository.cas(current,removed?{
-                status:'ended',ended_at:new Date().toISOString(),credentials_ciphertext:null,playback_url:null
-              }:{status:'stopping',input_uid:input.uid,cleanup_after:new Date().toISOString()});
-            }
-          }catch(error){logFailure('database',error);}
-        }
-        throw error;
-      }
+      if(camera)return reply(201,{session_id:ready.id,status:ready.status});
+      return reply(201,{session_id:ready.id,status:ready.status,invite_token:invite,invite_expires_at:ready.invite_expires_at,
+        broadcaster_url:`/?broadcaster=1#session=${ready.id}&token=${invite}`});
     }catch(error){
       if(operation)logFailure(operation,error);
       return reply(error instanceof VideoError?error.status:503,{error:error instanceof VideoError?error.message:'Không thể tạo phiên LIVE. Vui lòng thử lại.'});

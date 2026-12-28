@@ -22,14 +22,28 @@ export function createHandler(resolve=dependencies){
       if(!['GET','POST'].includes(event.httpMethod))return reply(405,{error:'Chỉ hỗ trợ GET và POST.'});
       const {repository:db,stream,box}=resolve();
       if(event.httpMethod==='GET'){
-        const {event_id,tournament_id}=event.queryStringParameters||{};
+        const {event_id,tournament_id,session_id,match_id}=event.queryStringParameters||{};
         if(!validUUID(event_id)||!validUUID(tournament_id))throw new VideoError(400,'Thiếu thông tin giải.');
+        // Timelines are only fetched when opening one published replay, never
+        // as part of the periodic list refresh.
+        if(session_id!==undefined){
+          if(!validUUID(session_id)||!validUUID(match_id))throw new VideoError(400,'Thiếu thông tin bản ghi.');
+          const video=await db.recording(session_id);
+          if(video?.status!=='ready'||video.session_id!==session_id||video.tournament_id!==tournament_id||
+            video.event_id!==event_id||video.match_id!==match_id||!/^[a-f0-9]{32}$/.test(video.uid))
+            throw new VideoError(404,'Không tìm thấy bản ghi.');
+          await requireVideoSessionMatch(db,video);
+          const track=await db.scoreTrack(session_id);
+          if(!track)return reply(200,{track:null});
+          const {match_code,court_number,team_a,team_b,frames}=track;
+          return reply(200,{track:{match_code,court_number,team_a,team_b,frames}});
+        }
         const rows=await db.recordings(tournament_id,event_id);
         const recordings=await Promise.all(rows.map(async row=>{
           try{
             const video=await checkReady(db,stream,row);
             if(video.status!=='ready'||!/^[a-f0-9]{32}$/.test(video.uid))return null;
-            return {match_id:video.match_id,created_at:video.created_at,
+            return {session_id:video.session_id,match_id:video.match_id,created_at:video.created_at,
               url:cloudflareURL(video.player_origin+'/'+video.uid+'/iframe',{suffix:'/iframe'})};
           }catch{return null;}
         }));

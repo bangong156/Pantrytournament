@@ -75,3 +75,6 @@ body.camera-page{background:#111a16;color:#f4f5ea;min-height:100dvh}
  .cam-page .cam-tools h2{font-size:16px}
  .cam-tools button{padding:8px;font-size:14px;min-height:39px}
 }
+.cam-pinned{font-weight:800;color:#38571e;padding:8px 12px;background:#edf5df;border-radius:10px}
+.cam-unit [data-bind]:disabled{display:none}
+.cam-unit [data-pin]{font-size:16px;min-height:44px}

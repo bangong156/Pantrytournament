@@ -1,3 +1,4 @@
+import {syncReplayScore} from './replay-score.js';
 import './video-playback.css';
 import {competitionClient} from './event-scope.js';
 
@@ -21,16 +22,82 @@ async function readStreams(scope,signal){
   });
 }
 
-function openReplay(recording,label){
+const scoreboardMarkup='<div class="live-scoreboard" hidden aria-label="Tỉ số trận đấu"><div class="live-scoreboard-head"><span data-score-status></span><span data-score-code></span></div><div class="live-scoreboard-row"><span data-score-name="1"></span><strong data-score-value="1"></strong></div><div class="live-scoreboard-row"><span data-score-name="2"></span><strong data-score-value="2"></strong></div></div>';
+
+function openReplay(recording,label,scope){
   if(!/^https:\/\/customer-[a-z0-9-]+\.cloudflarestream\.com\/[a-f0-9]{32}\/iframe$/.test(recording.url))return ()=>{};
   const host=document.querySelector('#modal');
-  host.innerHTML='<div class="overlay"><section class="modal public-video-player" role="dialog" aria-modal="true" aria-label="Xem lại trận đấu"><div class="modalhead"><h2></h2><button class="x" aria-label="Đóng">×</button></div><iframe title="Video trận đấu" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section></div>';
-  const panel=host.querySelector('section');
+  host.innerHTML='<div class="overlay"><section class="modal public-video-player" role="dialog" aria-modal="true" aria-label="Xem lại trận đấu"><div class="modalhead"><h2></h2><button class="x" aria-label="Đóng">×</button></div><div class="replay-body"><div class="public-video-frame"><video controls playsinline preload="metadata" controlslist="nofullscreen" disablepictureinpicture></video>'+scoreboardMarkup+'</div><div class="replay-tools"><button class="secondary" data-toggle-score hidden>Ẩn bảng điểm</button><button class="secondary" data-expand>Phóng to</button></div></div><div role="status" class="replay-note"></div></section></div>';
+  const panel=host.querySelector('section'),body=panel.querySelector('.replay-body');
+  const video=panel.querySelector('video'),card=panel.querySelector('.live-scoreboard');
+  const toggle=panel.querySelector('[data-toggle-score]'),expand=panel.querySelector('[data-expand]');
+  const note=panel.querySelector('.replay-note'),controller=new AbortController();
+  let hls,detach=()=>{},closed=false,fallback=false;
+  const alive=()=>!closed&&!fallback&&panel.isConnected;
+  const release=()=>{
+    controller.abort();detach();video.onerror=null;hls?.destroy();
+    video.pause();video.removeAttribute('src');video.load();
+    document.removeEventListener('keydown',onKey);
+    window.removeEventListener('pagehide',close);
+  };
+  const close=()=>{
+    if(closed)return;
+    closed=true;
+    if(!fallback)release();
+    if(panel.isConnected)host.replaceChildren();
+  };
+  const original=(warning='')=>{
+    if(!alive())return;
+    fallback=true;release();
+    const frame=document.createElement('iframe');
+    frame.title='Video trận đấu';frame.allow='autoplay; encrypted-media; picture-in-picture';
+    frame.allowFullscreen=true;frame.src=recording.url;
+    body.classList.remove('replay-wide');body.replaceChildren(frame);
+    note.textContent=warning;
+  };
+  const onKey=e=>{if(e.key==='Escape'&&body.classList.contains('replay-wide'))expand.click();};
   panel.querySelector('h2').textContent='Xem lại · '+label;
-  panel.querySelector('iframe').src=recording.url;
-  const close=()=>{if(panel.isConnected)host.replaceChildren();};
-  panel.querySelector('button').onclick=close;
+  panel.querySelector('.x').onclick=close;
   panel.parentElement.onclick=e=>{if(e.target===panel.parentElement)close();};
+  toggle.onclick=()=>{
+    card.hidden=!card.hidden;
+    toggle.textContent=card.hidden?'Hiện bảng điểm':'Ẩn bảng điểm';
+  };
+  expand.onclick=()=>{
+    const large=body.classList.toggle('replay-wide');
+    expand.textContent=large?'Thu nhỏ':'Phóng to';
+  };
+  document.addEventListener('keydown',onKey);
+  window.addEventListener('pagehide',close);
+  const failure=()=>original('Trình phát dự phòng chỉ hiển thị video gốc.');
+  const prepare=async()=>{
+    if(!recording.session_id)return original();
+    note.textContent='Đang mở bản ghi…';
+    try{
+      const params=new URLSearchParams({...scope,match_id:recording.match_id,session_id:recording.session_id});
+      const {track}=await requestWithTimeout('/.netlify/functions/video-replay?'+params,{cache:'no-store',signal:controller.signal},async r=>{
+        if(!r.ok)throw Error('Replay unavailable');
+        return r.json();
+      });
+      if(!alive())return;
+      if(!track?.frames?.length)return original('Bản ghi này chưa có dữ liệu bảng điểm.');
+      detach=syncReplayScore(video,card,track);
+      toggle.hidden=false;
+      const url=recording.url.replace(/\/iframe$/,'/manifest/video.m3u8');
+      video.onerror=failure;
+      if(video.canPlayType('application/vnd.apple.mpegurl'))video.src=url;
+      else{
+        const {default:Hls}=await import('hls.js');
+        if(!alive())return;
+        if(!Hls.isSupported())return failure();
+        hls=new Hls({maxBufferLength:25});
+        hls.on(Hls.Events.ERROR,(_,data)=>{if(data.fatal)failure();});
+        hls.loadSource(url);hls.attachMedia(video);
+      }
+      if(alive())note.textContent='';
+    }catch{failure();}
+  };
+  prepare();
   return close;
 }
 
@@ -85,7 +152,7 @@ export function mountPublicVideo(scope,onStreams=()=>{},client){
       clips.forEach((clip,i)=>{
         const button=document.createElement('button');button.className='public-video-button replay-button';
         button.textContent=clips.length===1?'XEM LẠI':'XEM LẠI · '+(clips.length-i);
-        button.onclick=()=>{closePlayer();closePlayer=openReplay(clip,label);};
+        button.onclick=()=>{closePlayer();closePlayer=openReplay(clip,label,scope);};
         slot.append(button);
       });
     }
@@ -152,7 +219,7 @@ export function mountHomepageVideo(client){
 
 function openPlayer(scope,label,onOffline,client){
   const host=document.querySelector('#modal');
-  host.innerHTML='<div class="overlay"><section class="modal public-video-player" role="dialog" aria-modal="true" aria-label="Video trực tiếp"><div class="modalhead"><h2></h2><button class="x" aria-label="Đóng">×</button></div><select hidden data-switch-court aria-label="Chuyển sân"></select><div class="public-video-frame"><video controls autoplay muted playsinline></video><div class="live-scoreboard" hidden aria-label="Tỉ số trận đấu"><div class="live-scoreboard-head"><span data-score-status></span><span data-score-code></span></div><div class="live-scoreboard-row"><span data-score-name="1"></span><strong data-score-value="1"></strong></div><div class="live-scoreboard-row"><span data-score-name="2"></span><strong data-score-value="2"></strong></div></div></div><p role="status" aria-live="polite">Đang kết nối video LIVE…</p><button class="secondary" data-retry>Thử lại</button></section></div>';
+  host.innerHTML='<div class="overlay"><section class="modal public-video-player" role="dialog" aria-modal="true" aria-label="Video trực tiếp"><div class="modalhead"><h2></h2><button class="x" aria-label="Đóng">×</button></div><select hidden data-switch-court aria-label="Chuyển sân"></select><div class="public-video-frame"><video controls autoplay muted playsinline></video>'+scoreboardMarkup+'</div><p role="status" aria-live="polite">Đang kết nối video LIVE…</p><button class="secondary" data-retry>Thử lại</button></section></div>';
   const panel=host.querySelector('.public-video-player'),video=panel.querySelector('video'),message=panel.querySelector('p'),retry=panel.querySelector('[data-retry]');
   panel.querySelector('h2').textContent=`Video LIVE · ${label||'Trận đấu'}`;
   const stopScoreboard=mountScoreboard(panel,scope,client);
