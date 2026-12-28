@@ -69,7 +69,7 @@ export function cupView({c,events,event,tab,tabs,poster,signup,date,content,fixt
  <details class="gc-picker"><summary><span><small>Nội dung thi đấu</small>${esc(event.name)}${event.start_time?' · '+esc(event.start_time.slice(0,5)):''}</span><i></i></summary><div>${menu}</div></details>
  ${problem?'<p role="alert">Chưa tải được tiến độ thi đấu.</p>':''}
  ${tab==='overview'?`<p class="gc-summary">${esc(summary)}<span data-live-count></span></p>${signup?`<a class="gc-signup" href="${esc(signup)}">Đăng ký giải →</a>`:''}<div id="spectatorNext"></div>`:''}
- <div class="gc-content public-hub-view">${tab==='matches'?schedule(c,tab,fixtures):tab==='video'?'<h2>Video trực tiếp</h2><p class="gc-empty" id="gc-stream-note">Đang tìm trận phát trực tiếp…</p>'+fixtures.join(''):content}</div>
+ <div class="gc-content public-hub-view">${tab==='matches'?schedule(c,tab,fixtures):tab==='video'?'<h2>Trực tiếp và xem lại</h2><p class="gc-empty" id="gc-stream-note">Đang tìm trận phát trực tiếp…</p>'+fixtures.join(''):content}</div>
  <nav class="gc-dock" aria-label="Điều hướng"><button id="publicBack">${icon('home')}Trang chủ</button><button data-public-tab="matches" class="gc-current">${icon('cup')}Giải đấu</button><button data-public-tab="video" aria-label="Xem trực tiếp" class="gc-live">${icon('play')}</button><a href="/athletes#list">${icon('rank')}VĐV</a><a href="/athletes#register">${icon('person')}Tạo hồ sơ</a></nav>
  </main><div id="modal"></div>`
 }
@@ -103,9 +103,10 @@ export function showVideoGames(streams,failed){
  const ids=new Set(streams.map(s=>s.match_id))
  let count=0
  document.querySelectorAll('.gc-content .public-hub-match-card').forEach(card=>{
-  card.hidden=!ids.has(card.querySelector('[data-public-video]').dataset.publicVideo)
+  const slot=card.querySelector('[data-public-video]')
+  card.hidden=!ids.has(slot.dataset.publicVideo)&&slot.dataset.hasReplay!=='true'
   if(!card.hidden)count++
  })
  note.hidden=!!count
- note.textContent=failed?'Chưa tải được video. Hệ thống sẽ tự thử lại.':'Chưa có trận phát trực tiếp trong nội dung này.'
+ note.textContent=failed?'Chưa tải được video. Hệ thống sẽ tự thử lại.':'Chưa có trận trực tiếp hoặc video xem lại trong nội dung này.'
 }
