@@ -56,7 +56,8 @@ body:has(.guest-cup){background:#f6faf8}
 .gc-dock a,.gc-dock button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5px;background:none;text-decoration:none;color:#556361;font:700 clamp(9px,2.6vw,12px) system-ui;text-transform:uppercase;padding:0}
 .gc-dock .gc-current{color:var(--ink)}
 .gc-current svg{background:#fff1cf;box-shadow:0 0 0 6px #fff1cf;border-radius:8px}
-.gc-dock .gc-live{align-self:start;justify-self:center;background:var(--moss);color:#fff;border-radius:50%;width:54px;height:54px;margin-top:-31px;box-shadow:0 3px #213019;gap:0}
+.gc-dock .gc-live{align-self:start;justify-self:center;background:#dc182b;color:#fff;border-radius:50%;width:54px;height:54px;margin-top:-31px;box-shadow:0 3px #a00f20;gap:0}
+.gc-dock .gc-live svg{width:26px;height:26px;background:none;box-shadow:none}
 @media(max-width:360px){.gc-initials{display:none}.guest-cup{padding-inline:9px}}
 @media(min-width:750px){.gc-dock{border-radius:24px 24px 0 0}.gc-panel{padding:22px}.gc-initials i{width:28px;height:28px;font-size:12px}.gc-tabs{flex-wrap:wrap}}
 
