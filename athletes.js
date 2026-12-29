@@ -2,7 +2,7 @@ import './registration.css';
 import {duplicate,fmt} from './registration-tools.js';
 import './athlete-workspace.css';
 import {bindAthleteRegistration} from './athlete-registration.js';
-import {createPhAthleteDirectory,bindPortraitZoom} from './ph-athlete-directory.js';
+import {createPhAthleteDirectory,bindPortraitZoom,showGreenTick} from './ph-athlete-directory.js';
 import { loginEmail } from './account-login.js';
 import {createClient} from '@supabase/supabase-js';
 const db=createClient('https://duuklzzxpegptsarcbqq.supabase.co','sb_publishable_FmGKX67AD3M4QvCuL3dSyg_w0X5vIX9');
@@ -328,6 +328,7 @@ async function showRecord(id){
    ${list('Danh hiệu',data.awards,r=>(r.serie_b?'Seri B · ':'')+(['','Vô địch','Á quân','Hạng ba'][r.placement]||''))}
    ${list('Lịch sử thi đấu',data.games,r=>'<span>'+esc(r.match_code)+' · '+(r.won?'Thắng':'Thua')+' '+esc(r.own)+' – '+esc(r.other)+'</span>'+esc(r.team)+' gặp '+esc(r.opponent))}
    <small class="muted">Chỉ tính kết quả các đội đã liên kết với hồ sơ này.</small>`;
+ showGreenTick(root.querySelector('h2'),p);
  bindPortraitZoom(root);
  $('recordRegister').onclick=()=>registration.open({id:p.ph_id,name:p.display_name,directory:true});
  $('profileSection').scrollIntoView({block:'start'});

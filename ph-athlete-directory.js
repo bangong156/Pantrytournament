@@ -30,6 +30,16 @@ function element(tag, className, text) {
   return node;
 }
 
+export function showGreenTick(node, athlete) {
+  node.querySelector('.ph-green-tick')?.remove();
+  if (!athlete.green_tick) return;
+  const badge = element('span', 'ph-green-tick');
+  badge.setAttribute('role', 'img');
+  badge.setAttribute('aria-label', 'Tick xanh Pantry');
+  badge.title = 'Tick xanh Pantry';
+  node.append(badge);
+}
+
 function avatar(athlete) {
   const frame = element('span', 'ph-avatar');
   frame.setAttribute('aria-hidden', 'true');
@@ -115,6 +125,7 @@ export function createPhAthleteDirectory(db, section, openRegistration, onMerged
       const profile = element('button', 'ph-person');
       profile.type = 'button';
       profile.append(avatar(athlete), element('span', '', displayName(athlete)));
+      showGreenTick(profile.lastChild, athlete);
       if(athlete.code)profile.lastChild.append(element('small','pt-code',athlete.code));
       profile.onclick = () => location.hash==='#join'
         ? openRegistration({id:athlete.ph_id,name:displayName(athlete),directory:true})
@@ -150,6 +161,7 @@ export function createPhAthleteDirectory(db, section, openRegistration, onMerged
       const byId=new Map((cards??[]).map(r=>[r.ph_id,r]));
       for(const row of rows){
         const card=byId.get(row.ph_id);
+        row.green_tick=card?.green_tick;
         row.code=card?.code;
         row.nickname=card?.nickname;
       }
@@ -197,11 +209,19 @@ export function createPhAthleteDirectory(db, section, openRegistration, onMerged
     modal.showModal();
   }
 
+  async function readTick(athlete) {
+    const {data}=await db.rpc('pantry_player_record',{p_id:athlete.ph_id});
+    athlete.green_tick=data?.player?.green_tick;
+  }
+
   async function openDetail(athlete) {
+    if (athlete.green_tick == null) await readTick(athlete);
+    if (dialog.open) return;
     selected = athlete;
     const heading = element('div', 'ph-detail-heading');
     const name = element('h2', '', displayName(athlete));
     name.id = 'phDetailName';
+    showGreenTick(name, athlete);
     const identity=element('div','ph-identity');
     heading.append(avatar(athlete),identity);
     identity.append(name);
@@ -317,6 +337,8 @@ export function createPhAthleteDirectory(db, section, openRegistration, onMerged
           const {data,error}=await db.rpc('pantry_admin_merge_athletes',{p_keep:athlete.ph_id,p_merge:row.ph_id,p_expected:expected});
           if (error || !data) throw error ?? new Error('Không nhận được kết quả gộp.');
           Object.assign(athlete,data);
+          await readTick(athlete);
+          showGreenTick(heading.querySelector('h2'), athlete);
           athletes=athletes.filter(item=>item.ph_id!==row.ph_id);
           page=0;
           if (dialog.open && selected===athlete) {
@@ -460,6 +482,7 @@ export function createPhAthleteDirectory(db, section, openRegistration, onMerged
         nameInput.value = name;
         if (title && title.textContent !== name) {
           title.textContent = name;
+          showGreenTick(title, athlete);
           heading.querySelector('.ph-avatar').replaceWith(avatar(athlete));
           bindPortraitZoom(heading);
         }
@@ -475,7 +498,33 @@ export function createPhAthleteDirectory(db, section, openRegistration, onMerged
       save.type = 'submit';
       const feedback = element('p', 'ph-feedback');
       feedback.setAttribute('role', 'status');
-      form.append(save, feedback);
+      const tick = element('button', 'secondary ph-toggle-tick');
+      tick.type = 'button';
+      const syncTick = () => {
+        tick.disabled = typeof athlete.green_tick !== 'boolean';
+        tick.textContent = tick.disabled ? 'Chưa tải được tick' : athlete.green_tick ? 'Xóa tick' : 'Trao tick xanh';
+      };
+      syncTick();
+      tick.onclick = async () => {
+        const enabled = !athlete.green_tick;
+        tick.disabled = true;
+        tick.textContent = 'Đang lưu…';
+        try {
+          const {data,error} = await db.rpc('pantry_set_green_tick', {p_id:athlete.ph_id,p_enabled:enabled});
+          if (error || data !== enabled) throw error || new Error();
+          athlete.green_tick = data;
+          const row = athletes.find(item=>item.ph_id===athlete.ph_id);
+          if (row) row.green_tick = data;
+          if (selected === athlete) showGreenTick(detail.querySelector('h2'), athlete);
+          render();
+          feedback.textContent = enabled ? 'Đã trao tick xanh.' : 'Đã xóa tick.';
+        } catch {
+          feedback.textContent = 'Không lưu được tick. Vui lòng thử lại.';
+        } finally {
+          syncTick();
+        }
+      };
+      form.append(save, tick, feedback);
       form.onsubmit = async event => {
         event.preventDefault();
         const changes = {};
