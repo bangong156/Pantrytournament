@@ -84,42 +84,49 @@
 .ph-admin-actions { margin-top: 18px; padding-top: 12px; border-top: 1px solid #d9dece; }
 .ph-admin-actions button { margin: 8px 8px 0 0; }
 
-/* Keep the portrait still while the moss rim catches the light. */
+/* A tick changes only the rim. The portrait itself stays still. */
+:is(.ph-person,.ph-detail-heading,.profile-hero):has(.ph-green-tick) {
+  --portrait-rim:conic-gradient(#334923,#85a657 15%,#415b2e 32%,#e4ffb3 40%,#375028 49%,#769553 75%,#334923);
+  --portrait-edge:#3b5526;
+  --portrait-glint:"";
+  --portrait-turn:portrait-turn 8s linear infinite;
+}
 .silver-portrait {
   display:inline-grid;position:relative;isolation:isolate;place-items:center;
   flex:none;padding:4px;border:0;border-radius:50%;cursor:zoom-in;
-  background:#577340;box-shadow:0 0 0 1px #365324,0 3px 9px #27364426;
+  background:var(--portrait-edge,#aab2bc);
+  box-shadow:0 0 0 1px var(--portrait-edge,#909ca5),0 3px 9px #27364426;
 }
 .silver-portrait::before {
   content:"";position:absolute;inset:0;border-radius:inherit;z-index:-1;
-  background:conic-gradient(#334923,#9fb974 15%,#415b2e 32%,#d2e69a 41%,#375028 55%,#769553 75%,#334923);
-  animation:silver-turn 9s linear infinite;
-}
-.silver-portrait::after {
-  content:"";position:absolute;right:4%;top:3%;width:25%;aspect-ratio:1;
-  background:white;clip-path:polygon(50% 0,58% 39%,100% 50%,59% 58%,50% 100%,41% 58%,0 50%,41% 41%);
-  animation:silver-glint 2.8s ease-in-out infinite;
+  background:var(--portrait-rim,#aab2bc);
+  animation:var(--portrait-turn,none);
 }
 .silver-portrait>:is(.ph-avatar,.profile-portrait){display:grid;box-shadow:0 0 0 1px white}
 .silver-portrait:focus-visible{outline:3px solid #405f30;outline-offset:4px}
 .ph-detail-heading h2{min-width:0}
-@keyframes silver-turn{to{transform:rotate(1turn)}}
-@keyframes silver-glint{0%,65%,100%{transform:scale(.6);opacity:.45}80%{transform:scale(1.2);opacity:1}}
-@media(prefers-reduced-motion:reduce){.silver-portrait::before,.silver-portrait::after{animation:none}}
-
-/* A narrow moss edge outside the photo, without resizing directory rows. */
-.ph-table .ph-avatar { overflow:visible; }
-.ph-table .ph-avatar img { border-radius:50%; }
-.ph-table .ph-avatar::after {
-  content:"";
-  position:absolute;
-  inset:-2px;
-  border-radius:50%;
-  pointer-events:none;
-  background:conic-gradient(from 25deg,#354d25,#88a462 18%,#395326 38%,#647f43 58%,#314522 78%,#506939);
-  -webkit-mask:radial-gradient(closest-side,transparent calc(100% - 2px),#000 calc(100% - 1.6px));
-  mask:radial-gradient(closest-side,transparent calc(100% - 2px),#000 calc(100% - 1.6px));
-  box-shadow:0 0 0 .5px #496331;
+.ph-table .ph-avatar,.ph-detail-heading > .ph-avatar {overflow:visible}
+.ph-table .ph-avatar img,.ph-detail-heading > .ph-avatar img {border-radius:50%}
+.ph-detail-heading > .ph-avatar {--rim-size:3px}
+.ph-table .ph-avatar::after,.ph-detail-heading > .ph-avatar::after {
+  content:"";position:absolute;inset:calc(-1 * var(--rim-size,2px));
+  border-radius:50%;pointer-events:none;
+  background:var(--portrait-rim,conic-gradient(#8996a4,#eaf1fa,#8996a4,#c3d1df,#8996a4));
+  -webkit-mask:radial-gradient(closest-side,transparent calc(100% - var(--rim-size,2px)),#000 calc(100% - var(--rim-size,2px) + .4px));
+  mask:radial-gradient(closest-side,transparent calc(100% - var(--rim-size,2px)),#000 calc(100% - var(--rim-size,2px) + .4px));
+  animation:var(--portrait-turn,none);
+}
+.silver-portrait::after,.ph-table .ph-avatar::before,.ph-detail-heading > .ph-avatar::before {
+  content:var(--portrait-glint,none);position:absolute;z-index:1;pointer-events:none;
+  right:2%;top:2%;width:24%;aspect-ratio:1;
+  background:white;clip-path:polygon(50% 0,58% 39%,100% 50%,59% 58%,50% 100%,41% 58%,0 50%,41% 41%);
+  animation:portrait-glint 2.8s ease-in-out infinite;
+}
+@keyframes portrait-turn{to{transform:rotate(1turn)}}
+@keyframes portrait-glint{0%,65%,100%{transform:scale(.6);opacity:.45}80%{transform:scale(1.2);opacity:1}}
+@media(prefers-reduced-motion:reduce){
+  .silver-portrait::before,.silver-portrait::after,.ph-table .ph-avatar::before,.ph-table .ph-avatar::after,
+  .ph-detail-heading > .ph-avatar::before,.ph-detail-heading > .ph-avatar::after{animation:none}
 }
 
 .ph-identity{min-width:0;flex:1}
@@ -148,9 +155,7 @@
   vertical-align:-.12em;background:#178540;border-radius:50%;
 }
 .ph-green-tick::after {
-  content:"";position:absolute;left:24%;top:26%;width:44%;height:22%;
-  border:solid white;border-width:0 .13em .13em 0;transform:rotate(-45deg);
-  box-sizing:content-box;
+  content:"";position:absolute;inset:0;background:white;
+  clip-path:polygon(16% 52%,26% 42%,42% 58%,74% 26%,84% 36%,42% 78%);
 }
-.ph-detail-heading > .ph-avatar {box-shadow:0 0 0 3px #506939}
 #phDetail .ph-toggle-tick{color:#156834;background:#e3efdc;margin:6px 0}
