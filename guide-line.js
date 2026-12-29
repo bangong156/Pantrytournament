@@ -43,7 +43,7 @@ const sections=[
 ];
 
 export function openGuideLine(){
-  if(document.querySelector('.guide-dialog'))return;
+  if(document.querySelector('.guide-dialog[open]'))return;
   const previousFocus=document.activeElement,previousOverflow=document.body.style.overflow;
   const dialog=document.createElement('dialog');dialog.className='guide-dialog';
   dialog.setAttribute('aria-labelledby','guide-title');dialog.setAttribute('aria-describedby','guide-subtitle');
