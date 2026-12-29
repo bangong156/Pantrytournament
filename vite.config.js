@@ -6,6 +6,7 @@ export default defineConfig({
   build: {
     rollupOptions: {
       input: {
+        referee: resolve(import.meta.dirname, 'trongtai.html'),
         main: resolve(import.meta.dirname, 'index.html'),
         roundrobin: resolve(import.meta.dirname, 'roundrobin.html'),
         athletes: resolve(import.meta.dirname, 'athletes.html'),

@@ -10,7 +10,7 @@ import { knockoutPodium, downloadAwardsPoster } from './awards-podium.js'
 import { loginEmail } from './account-login.js';
 import { rankGroupRows } from './group-ranking.js'
 import { mountRefereeTimeouts } from './referee-timeouts.js'
-import { secondaryRefereeControls, bindSecondaryRefereeControls, secondaryRefereeLoginMarkup, bindSecondaryRefereeLogin } from './secondary-referee.js'
+import {deskLogin,rememberDesk,matchPassButton} from './referee-desk.js'
 import { mountOperations, readinessBadge } from './operations.js'
 import { ORGANIZER_EXPIRED, organizerFetch, organizerValid, organizerManages } from './organizer-access.js'
 import { renderManagedKnockout, publicBracket, bindPublicKnockoutReferee } from './knockout-ui.js'
@@ -70,23 +70,38 @@ function signupUrl(id,external,open){
  return registrationLink(external)||(open?'/athletes.html?registerFor='+encodeURIComponent(id)+'#join':null);
 }
 function stopLive(){stopPublicVideo();if(liveTimer)clearInterval(liveTimer);if(discoveryTimer)clearInterval(discoveryTimer);discoveryTimer=null;liveTimer=null;liveView=null;liveBusy=false}
-function startLive(view,refresh,interval=15000){stopLive();liveView=view;liveTimer=setInterval(async()=>{if((view.startsWith('public:')&&(document.hidden||document.querySelector('.gc-picker[open]')))||document.querySelector('[data-default-court] select:disabled')||liveBusy||liveView!==view||document.querySelector('#modal')?.hasChildNodes()||document.querySelector('[data-ko-scoring]')||document.activeElement?.matches('input[type=number],.match-court-select'))return;if(view.startsWith('ref:')&&[...document.querySelectorAll('[data-ref-s1],[data-ref-s2]')].some(x=>x.value!==x.dataset.original))return;if(view.startsWith('admin:matches:')&&[...document.querySelectorAll('[data-s1],[data-s2]')].some(x=>x.value!==x.dataset.original))return;liveBusy=true;try{await refresh()}catch(error){console.error('Live refresh:',error)}finally{liveBusy=false}},interval)}
+function startLive(view,refresh,interval=15000){stopLive();liveView=view;liveTimer=setInterval(async()=>{if(document.querySelector('.desk-code[open],.desk-admin[open]')||(view.startsWith('public:')&&(document.hidden||document.querySelector('.gc-picker[open]')))||document.querySelector('[data-default-court] select:disabled')||liveBusy||liveView!==view||document.querySelector('#modal')?.hasChildNodes()||document.querySelector('[data-ko-scoring]')||document.activeElement?.matches('input[type=number],.match-court-select'))return;if(view.startsWith('ref:')&&[...document.querySelectorAll('[data-ref-s1],[data-ref-s2]')].some(x=>x.value!==x.dataset.original))return;if(view.startsWith('admin:matches:')&&[...document.querySelectorAll('[data-s1],[data-s2]')].some(x=>x.value!==x.dataset.original))return;liveBusy=true;try{await refresh()}catch(error){console.error('Live refresh:',error)}finally{liveBusy=false}},interval)}
 function clearRefereeSession(tid){localStorage.removeItem(`pantry_ref_${tid}`);if(localStorage.getItem('pantry_ref_active')===tid)localStorage.removeItem('pantry_ref_active')}
 async function validRefereeSession(tid,token){const {data,error}=await supabase.rpc('get_referee_session',{p_session_token:token});if(error)throw error;const row=data?.[0];return row?.tournament_id===tid?row:null}
-async function refereeWriteError(tid,token,error){try{if(!await validRefereeSession(tid,token)){clearRefereeSession(tid);await publicTournament(tid);return false}}catch{}alert(error.message);return true}
-async function restoreRefereeSession(){
- const preferred=localStorage.getItem('pantry_ref_active'),ids=[...new Set([preferred,...Object.keys(localStorage).filter(k=>k.startsWith('pantry_ref_')&&k!=='pantry_ref_active').map(k=>k.slice(11))].filter(Boolean))];
- let fallback=null;
- for(const tid of ids){
-  let saved;try{saved=JSON.parse(localStorage.getItem(`pantry_ref_${tid}`)||'null')}catch{}
-  if(!saved?.session_token){clearRefereeSession(tid);fallback??=tid;continue}
-  let row;try{row=await validRefereeSession(tid,saved.session_token)}catch(error){console.error('Referee session check:',error);await publicTournament(tid);return true}
-  if(row){localStorage.setItem('pantry_ref_active',tid);await refereeConsole(tid,row.session_token,row);return true}
-  clearRefereeSession(tid);fallback??=tid;
+async function refereeWriteError(tid,token,error){try{if(!await validRefereeSession(tid,token)){clearRefereeSession(tid);await openDesk();return false}}catch{}alert(error.message);return true}
+let currentDesk
+async function openDesk(){
+ stopLive();renderEpoch++
+ document.querySelector('#homepageGuide').hidden=true
+ const tid=localStorage.getItem('pantry_ref_active')
+ if(tid){
+  try{
+   const saved=JSON.parse(localStorage.getItem('pantry_ref_'+tid)||'null')
+   if(saved?.session_token){
+    const row=await validRefereeSession(tid,saved.session_token)
+    if(row)return refereeConsole(tid,row.session_token,row)
+   }
+   clearRefereeSession(tid)
+  }catch{app.innerHTML='<main class="wrap"><p>Chưa kiểm tra được phiên trọng tài. Hãy tải lại trang.</p></main>';return}
  }
- if(fallback){await publicTournament(fallback);return true}
- return false;
+ currentDesk=null
+ return deskLogin(app,supabase,refereeConsole,esc)
 }
+async function leaveDesk(tid,token){
+ if(!confirm('Logout và nhả quyền bắt trận? Điểm đã lưu vẫn được giữ. Bạn có thể nhập lại mã cũ.'))return
+ stopLive();renderEpoch++
+ const {error}=await supabase.rpc('referee_logout',{p_token:token})
+ if(error){alert('Chưa logout được. Kiểm tra kết nối và thử lại.');return refereeConsole(tid,token,null,true)}
+ clearRefereeSession(tid)
+ history.replaceState(null,'','/trongtai')
+ return openDesk()
+}
+function logDesk(text){if(currentDesk)rememberDesk(currentDesk,text)}
 async function getOrCreatePlayer(fullName, gender=null){
   if(isOrganizer()){
     const {data,error}=await supabase.rpc('organizer_roster_player',{p_tournament:activeEvent?.tournament_id,p_name:fullName,p_gender:gender}).single();
@@ -112,11 +127,12 @@ async function getOrCreatePlayer(fullName, gender=null){
   return data;
 }
 async function boot(){
+ if(['/trongtai','/trongtai/','/trongtai.html'].includes(location.pathname))return openDesk()
  if(location.pathname==='/livedevice'||location.pathname==='/livedevice/'){
    const {renderLiveDevice}=await import('./live-device.js');
    return renderLiveDevice(app);
  }
- if(new URLSearchParams(location.search).has('broadcaster')){const {renderBroadcaster}=await import('./video-ui.js');return renderBroadcaster(app,supabase)}const linked=linkedTournament(location.search);if(linked){const params=new URLSearchParams(location.search);if(['event','match','team'].some(key=>params.has(key)))return openPublicLink(location.search);return params.get('view')==='info'?publicTournamentInfo(linked):publicTournament(linked);}({data:{session}}=await supabase.auth.getSession()); if(session){const {data}=await supabase.from('profiles').select('*').eq('id',session.user.id).single();profile=data;return render()}if(await restoreRefereeSession())return;render()}
+ if(new URLSearchParams(location.search).has('broadcaster')){const {renderBroadcaster}=await import('./video-ui.js');return renderBroadcaster(app,supabase)}const linked=linkedTournament(location.search);if(linked){const params=new URLSearchParams(location.search);if(['event','match','team'].some(key=>params.has(key)))return openPublicLink(location.search);return params.get('view')==='info'?publicTournamentInfo(linked):publicTournament(linked);}({data:{session}}=await supabase.auth.getSession()); if(session){const {data}=await supabase.from('profiles').select('*').eq('id',session.user.id).single();profile=data;return render()}render()}
 function render(){syncBudgetAccess(session);if(!session)return publicDashboard(); dashboard()}
 
 const vietnamToday=()=>{const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));return `${parts.year}-${parts.month}-${parts.day}`};
@@ -251,7 +267,7 @@ async function publicTournament(tid,tab='matches',eventId=null,detail=null,recen
  document.querySelector('#publicBack').onclick=()=>publicDashboard();
  document.querySelector('#shareTournament').onclick=async()=>{const feedback=document.querySelector('#shareFeedback');try{feedback.textContent=await shareTournament(tid,tournament.name)}catch{feedback.textContent='Không thể chia sẻ liên kết. Vui lòng thử lại.'}};
  document.querySelectorAll('[data-public-event]').forEach(b=>b.onclick=()=>publicTournament(tid,tab,b.dataset.publicEvent));
- document.querySelector('#beReferee').onclick=async()=>{let saved;try{saved=JSON.parse(localStorage.getItem(`pantry_ref_${tid}`)||'null')}catch{}if(saved?.session_token){try{const row=await validRefereeSession(tid,saved.session_token);if(row){const {data:group}=await supabase.from('groups').select('event_id').eq('id',row.group_id).single();if(group?.event_id===db.event.id)return refereeConsole(tid,row.session_token,row);return refereeClaimModal(t,groups||[])}}catch(error){console.error('Referee session check:',error);return alert('Không thể kiểm tra phiên trọng tài. Thử lại sau.')}}clearRefereeSession(tid);refereeClaimModal(t,groups||[])};
+ document.querySelector('#beReferee').onclick=()=>location.assign('/trongtai?'+new URLSearchParams({cup:tid,event:db.event.id}));
  document.querySelectorAll('[data-enter-referee]').forEach(button=>button.onclick=()=>document.querySelector('#beReferee')?.click());
  document.querySelectorAll('[data-public-tab]').forEach(button=>button.onclick=()=>button.dataset.publicTab==='info'?publicTournamentInfo(tid):publicTournament(tid,button.dataset.publicTab,db.event.id,null,snapshot));
  document.querySelectorAll('[data-public-team]').forEach(button=>button.onclick=()=>publicTournament(tid,'teams',db.event.id,{team:button.dataset.publicTeam}));
@@ -422,32 +438,16 @@ function publicHubContent(tab,c){
  if(tab==='awards')return c.awardSections.map(awardShowcase).join('');
  return '';
 }
-function refereeClaimModal(t,groups){
- document.querySelector('#modal').innerHTML=`<div class="overlay"><div class="modal referee-claim"><form id="refClaim"><div class="modalhead"><div><small>${esc(t.name)} → ${esc(activeEvent.name)}</small><h2>⚖ Tôi là trọng tài</h2></div><button type="button" class="x">×</button></div><p>Nhập thông tin Admin đã cấp. Bạn chỉ được nhập điểm của bảng phụ trách.</p><label>Tên trọng tài<input name="name" required placeholder="VD: Minh"></label><label>Bảng phụ trách<select name="group">${groups.map(g=>`<option value="${g.id}">Bảng ${esc(g.name)}</option>`).join('')}</select></label><label>Mã trọng tài<input name="code" required inputmode="numeric" autocomplete="one-time-code" placeholder="Mã Admin cung cấp"></label><button class="wide" ${groups.length?'':'disabled'}>Vào bàn trọng tài</button><div id="refMsg"></div></form>${secondaryRefereeLoginMarkup()}</div></div>`;
- const f=document.querySelector('#refClaim');f.querySelector('.x').onclick=()=>document.querySelector('#modal').innerHTML='';f.onsubmit=async e=>{e.preventDefault();const fd=new FormData(f),btn=f.querySelector('.wide');btn.disabled=true;btn.textContent='Đang xác thực…';const {data,error}=await supabase.rpc('claim_referee_access',{p_tournament_id:t.id,p_group_id:fd.get('group'),p_referee_name:fd.get('name'),p_code:fd.get('code')});const row=data?.[0];if(error||!row){btn.disabled=false;btn.textContent='Vào bàn trọng tài';f.querySelector('#refMsg').textContent=error?.message||'Mã không hợp lệ hoặc tạm thời bị khóa.';return}localStorage.setItem(`pantry_ref_${t.id}`,JSON.stringify(row));localStorage.setItem('pantry_ref_active',t.id);document.querySelector('#modal').innerHTML='';refereeConsole(t.id,row.session_token,row)};
- bindSecondaryRefereeLogin(document.querySelector('#modal'),{client:supabase,tournamentId:t.id,onClaimed:row=>{
-  localStorage.setItem(`pantry_ref_${t.id}`,JSON.stringify(row));localStorage.setItem('pantry_ref_active',t.id);
-  document.querySelector('#modal').innerHTML='';return refereeConsole(t.id,row.session_token,row);
- }});
-}
-async function mountPrimarySecondaryControls(tid,token,groupId,epoch,context=null){
- const host=document.querySelector('#refSecondary');if(!host)return;
- const {data,error}=context||await supabase.rpc('referee_secondary_context',{p_session_token:token});
- if(epoch!==renderEpoch||!host.isConnected)return;
- if(error||data?.is_secondary!==false||data.group_id!==groupId){host.innerHTML='';return}
- host.innerHTML=secondaryRefereeControls(data,{groupId});
- bindSecondaryRefereeControls(host,{client:supabase,tournamentId:tid,sessionToken:token,onChanged:()=>mountPrimarySecondaryControls(tid,token,groupId,epoch)});
-}
 async function refereeConsole(tid,token,validated=null,showList=false){
  stopLive();const epoch=++renderEpoch;let saved=validated;
- if(!saved)try{saved=await validRefereeSession(tid,token)}catch(error){console.error('Referee session check:',error);return publicTournament(tid)}
- if(epoch!==renderEpoch)return;if(!saved||saved.session_token!==token){clearRefereeSession(tid);return publicTournament(tid)}
+ if(!saved)try{saved=await validRefereeSession(tid,token)}catch(error){console.error('Referee session check:',error);return deskLogin(app,supabase,refereeConsole,esc)}
+ if(epoch!==renderEpoch)return;if(!saved||saved.session_token!==token){clearRefereeSession(tid);return deskLogin(app,supabase,refereeConsole,esc)}
  localStorage.setItem(`pantry_ref_${tid}`,JSON.stringify(saved));
  const {data:refGroup}=await supabase.from('groups').select('event_id').eq('id',saved.group_id).eq('tournament_id',tid).single();
  if(epoch!==renderEpoch)return;
  if(!refGroup||!await loadCompetitionEvents({id:tid},refGroup.event_id,epoch))return;
  const db=competitionClient(supabase,activeEvent);
- const [{data:t},{data:g},{data:teams},{data:matches},{data:mlp},{data:slots},{data:active,error:activeError},standings,secondaryContext,ownership]=await Promise.all([
+ const [{data:t},{data:g},{data:teams},{data:matches},{data:mlp},{data:slots},{data:active,error:activeError},standings,scopeResult,ownership]=await Promise.all([
   supabase.from('tournaments').select('*').eq('id',tid).single(),
   db.from('groups').select('*').eq('id',saved.group_id).eq('tournament_id',tid).single(),
   db.from('teams').select('id,name').eq('tournament_id',tid),
@@ -455,44 +455,45 @@ async function refereeConsole(tid,token,validated=null,showList=false){
   db.from('mlp_configs').select('style,members_per_team').eq('tournament_id',tid).maybeSingle(),
   db.from('mlp_slots').select('id').eq('tournament_id',tid),
   supabase.rpc('referee_live_state',{p_session_token:token}),standingsData(tid),
-  supabase.rpc('referee_secondary_context',{p_session_token:token}),
+  supabase.rpc('referee_desk',{p_token:token}),
   supabase.rpc('referee_match_ownership',{p_session_token:token})
  ]);
  if(epoch!==renderEpoch)return;
- if(activeError){console.error('Active match:',activeError);return publicTournament(tid)}
- if(ownership.error){console.error('Match ownership:',ownership.error);return publicTournament(tid)}
- if(secondaryContext.error||typeof secondaryContext.data?.is_secondary!=='boolean'){console.error('Referee session mode:',secondaryContext.error);return publicTournament(tid)}
- const isSecondary=secondaryContext.data?.is_secondary===true;
- saved={...saved,is_secondary:isSecondary};
- localStorage.setItem(`pantry_ref_${tid}`,JSON.stringify(saved));
+ if(activeError){console.error('Active match:',activeError);return deskLogin(app,supabase,refereeConsole,esc)}
+ if(ownership.error){console.error('Match ownership:',ownership.error);return deskLogin(app,supabase,refereeConsole,esc)}
+ if(scopeResult.error||!scopeResult.data){clearRefereeSession(tid);return openDesk()}
+ const single=scopeResult.data.match_id
+ currentDesk={cup:tid,event:db.event.id,group:saved.group_id,match:single,name:saved.referee_name,
+  label:[t?.name,activeEvent.name,'Bảng '+g?.name,single?matches?.find(m=>m.id===single)?.match_code:null].filter(Boolean).join(' · ')}
+ localStorage.setItem('pantry_ref_active',tid)
+ rememberDesk(currentDesk)
  const controllers=Object.fromEntries((ownership.data||[]).map(row=>[row.match_id,row]));
- const maxPlaying=secondaryContext.data?.max_playing===2?2:1,playingCount=(matches||[]).filter(m=>m.status==='playing').length;
- if(isSecondary){
-  const ownActive=(matches||[]).find(m=>m.status==='playing'&&controllers[m.id]?.can_control===true);
-  if(ownActive)return loadScoreboard(tid,token,ownActive.id);
- }
- if(!isSecondary&&active?.can_control&&!showList&&maxPlaying===1)return renderScoreboard(tid,token,active);
+ const maxPlaying=scopeResult.data?.max_playing===2?2:1,playingCount=(matches||[]).filter(m=>m.status==='playing').length;
+ if(active?.can_control&&!showList&&maxPlaying===1)return renderScoreboard(tid,token,active);
  const tm=Object.fromEntries((teams||[]).map(x=>[x.id,x.name])),st=(standings||[]).find(x=>x.group.id===saved.group_id)?.rows||[],isMini=mlp?.style==='mini'||mlp?.members_per_team===3||slots?.length===3,isBasic=activeEvent.format==='mlp'&&!isMini;
  for(const match of matches||[])match.default_court_number=g?.default_court_number;
- const listedMatches=isSecondary?(matches||[]).filter(m=>!isBasic&&m.status==='scheduled'&&!m.started_at&&!controllers[m.id]?.is_claimed&&m.team1_id&&m.team2_id&&playingCount<maxPlaying):(matches||[]);
+ const listedMatches=(matches||[]).filter(m=>!single||m.id===single);
  const cards=listedMatches.map(m=>{
   const team1=esc(tm[m.team1_id]||'TBD'),team2=esc(tm[m.team2_id]||'TBD'),code=esc(scheduledMatchCode(m,g?.name));
   const controller=controllers[m.id];
-  if(isBasic&&!isSecondary)return `<article class="ref-match ${m.status==='completed'?'done':''}"><div class="ref-order"><span>${code}</span></div><div class="ref-teams"><b>${team1}</b><span>VS</span><b>${team2}</b></div><div class="series-result"><b>${m.team1_score??'–'}</b><span>:</span><b>${m.team2_score??'–'}</b></div><button data-ref-mlp="${m.id}">${m.status==='playing'&&!controller?.can_control?'Xem game MLP':'Nhập game MLP'}</button>${m.status==='playing'?`<p>ĐANG ĐÁNH${controller?.can_control?' · BẠN ĐANG BẮT':''} · TT: ${esc(controller?.controller_name||'Chưa có trọng tài')}</p>${!controller?.is_claimed?`<button data-ref-claim="${m.id}">TIẾP TỤC CHẤM ĐIỂM</button>`:''}`:''}</article>`;
+  if(isBasic)return `<article class="ref-match ${m.status==='completed'?'done':''}"><div class="ref-order"><span>${code}</span></div><div class="ref-teams"><b>${team1}</b><span>VS</span><b>${team2}</b></div><div class="series-result"><b>${m.team1_score??'–'}</b><span>:</span><b>${m.team2_score??'–'}</b></div><button data-ref-mlp="${m.id}">${m.status==='playing'&&!controller?.can_control?'Xem game MLP':'Nhập game MLP'}</button>${m.status==='playing'?`<p>ĐANG ĐÁNH${controller?.can_control?' · BẠN ĐANG BẮT':''} · TT: ${esc(controller?.controller_name||'Chưa có trọng tài')}</p>${!controller?.is_claimed?`<button data-ref-claim="${m.id}">TIẾP TỤC CHẤM ĐIỂM</button>`:''}`:''}</article>`;
   if(m.status==='completed')return `<article class="ref-match done ref-completed"><strong>${code} ✓</strong><span>${team1} <b>${m.team1_score}–${m.team2_score}</b> ${team2}</span><button class="ghost" data-ref-correct="${m.id}">Sửa kết quả</button></article>`;
   const playing=m.status==='playing',owned=controller?.can_control===true;
-  return `<article class="ref-match ref-scheduled ${playing?'ref-playing':''}"><div class="ref-match-head"><b>${code}</b><span>${playing?`ĐANG ĐÁNH${owned?' · BẠN ĐANG BẮT':''}<small>TT: ${esc(controller?.controller_name||'Chưa có trọng tài')}</small>`:'CHƯA BẮT ĐẦU'}</span></div><div class="ref-match-teams">${team1} <span>vs</span> ${team2}</div>${playing?`<div class="ref-current-score">${m.team1_score??0}–${m.team2_score??0}</div>`:`<div class="ref-start-options"><label>Đích điểm<input type="number" inputmode="numeric" min="1" max="999" step="1" required data-ref-target="${m.id}" value="${m.score_target??11}"></label><label class="ref-win-two"><input type="checkbox" data-ref-win-two="${m.id}" ${m.started_at&&m.win_by_two!==false?'checked':''}> Thắng cách 2 điểm</label></div>`}<button class="ref-start-button" data-live-start="${m.id}" ${!playing&&playingCount>=maxPlaying?'disabled':''}>${owned?'TIẾP TỤC CHẤM ĐIỂM':playing?'XEM BẢNG ĐIỂM':isSecondary?'BẮT ĐẦU TRẬN':'BẮT ĐẦU TRẬN NÀY'}</button>${playing&&!controller?.is_claimed?`<button data-ref-claim="${m.id}">TIẾP TỤC CHẤM ĐIỂM</button>`:''}<div class="ref-target-error" role="alert" data-ref-target-error="${m.id}"></div></article>`;
+  return `<article class="ref-match ref-scheduled ${playing?'ref-playing':''}"><div class="ref-match-head"><b>${code}</b><span>${playing?`ĐANG ĐÁNH${owned?' · BẠN ĐANG BẮT':''}<small>TT: ${esc(controller?.controller_name||'Chưa có trọng tài')}</small>`:'CHƯA BẮT ĐẦU'}</span></div><div class="ref-match-teams">${team1} <span>vs</span> ${team2}</div>${playing?`<div class="ref-current-score">${m.team1_score??0}–${m.team2_score??0}</div>`:`<div class="ref-start-options"><label>Đích điểm<input type="number" inputmode="numeric" min="1" max="999" step="1" required data-ref-target="${m.id}" value="${m.score_target??11}"></label><label class="ref-win-two"><input type="checkbox" data-ref-win-two="${m.id}" ${m.started_at&&m.win_by_two!==false?'checked':''}> Thắng cách 2 điểm</label></div>`}<button class="ref-start-button" data-live-start="${m.id}" ${!playing&&playingCount>=maxPlaying?'disabled':''}>${owned?'TIẾP TỤC CHẤM ĐIỂM':playing?'XEM BẢNG ĐIỂM':'BẮT ĐẦU TRẬN NÀY'}</button>${playing&&!controller?.is_claimed?`<button data-ref-claim="${m.id}">TIẾP TỤC CHẤM ĐIỂM</button>`:''}<div class="ref-target-error" role="alert" data-ref-target-error="${m.id}"></div></article>`;
  }).join('');
- app.innerHTML=isSecondary?`<header class="ref-header"><div><button class="ghost" id="leaveRef">← Rời bàn</button>${pantryLogoMarkup('pantry-logo-small')}<b>TRỌNG TÀI PHỤ · ${esc(saved.referee_name)}</b></div></header><main class="wrap referee-page"><h1>BẢNG ${esc(g?.name||saved.group_name)}</h1><h2>TRẬN CHƯA ĐÁNH</h2><div class="ref-match-list">${cards||'<div class="panel">Chưa có trận đủ điều kiện bắt đầu.</div>'}</div></main><div id="modal"></div>`:`<header class="ref-header"><div><button class="ghost" id="leaveRef">← Rời bàn</button>${pantryLogoMarkup('pantry-logo-small')}<b>⚖ Bảng ${esc(g?.name||saved.group_name)}</b></div><div class="ref-name">${esc(saved.referee_name)}</div></header><main class="wrap referee-page"><div class="referee-banner"><div><small>REFEREE MODE</small><h1>Bảng ${esc(g?.name||saved.group_name)}</h1><p>${esc(t?.name)} → ${esc(activeEvent.name)} · Chỉ nhập kết quả của bảng này.</p></div></div><div id="refSecondary"></div>${active?`<button class="ref-active-banner" id="resumeLive">🔴 Trận ${esc(active.match_code)} đang thi đấu · Tiếp tục</button>`:''}<div class="ref-layout"><section><div class="ref-match-list">${cards||'<div class="panel">Chưa có trận.</div>'}</div></section><aside class="ref-standing"><h3>BXH LIVE</h3><table><tr><th>#</th><th>Đội</th><th>W</th><th>+/-</th></tr>${st.map((r,i)=>`<tr class="${i<2?'qualify-row':''}"><td>${i+1}</td><td><b>${esc(r.name)}</b></td><td>${r.w}</td><td>${r.diff>0?'+':''}${r.diff}</td></tr>`).join('')}</table></aside></div></main><div id="modal"></div>`;
- mountPrimarySecondaryControls(tid,token,saved.group_id,epoch,secondaryContext);
- document.querySelector('#leaveRef').onclick=()=>publicTournament(tid);
- if(!isSecondary&&active)document.querySelector('#resumeLive').onclick=()=>loadScoreboard(tid,token,active.match_id);
+ app.innerHTML=`<header class="ref-header"><div><button class="ghost" id="leaveRef">Logout bảng</button>${pantryLogoMarkup('pantry-logo-small')}<b>⚖ Bảng ${esc(g?.name||saved.group_name)}</b></div><div class="ref-name">${esc(saved.referee_name)}</div></header><main class="wrap referee-page"><div class="referee-banner"><div><small>REFEREE MODE</small><h1>Bảng ${esc(g?.name||saved.group_name)}</h1><p>${esc(t?.name)} → ${esc(activeEvent.name)} · ${single?'Bắt đơn lẻ · Chỉ chấm trận đã chọn.':'Bắt cả bảng'}</p></div></div>${active?`<button class="ref-active-banner" id="resumeLive">🔴 Trận ${esc(active.match_code)} đang thi đấu · Tiếp tục</button>`:''}<div class="ref-layout"><section><div class="ref-match-list">${cards||'<div class="panel">Chưa có trận.</div>'}</div></section><aside class="ref-standing"><h3>BXH LIVE</h3><table><tr><th>#</th><th>Đội</th><th>W</th><th>+/-</th></tr>${st.map((r,i)=>`<tr class="${i<2?'qualify-row':''}"><td>${i+1}</td><td><b>${esc(r.name)}</b></td><td>${r.w}</td><td>${r.diff>0?'+':''}${r.diff}</td></tr>`).join('')}</table></aside></div></main><div id="modal"></div>`;
+ document.querySelector('#leaveRef').onclick=()=>leaveDesk(tid,token)
+ if(active)document.querySelector('#resumeLive').onclick=()=>loadScoreboard(tid,token,active.match_id);
+ app.querySelectorAll('.ref-match-list .ref-match').forEach((el,i)=>{
+  const m=listedMatches[i],owner=controllers[m.id]
+  if(m&&m.status!=='completed'&&(!single||owner?.can_control)&&(!owner?.is_claimed||owner.can_control))el.append(matchPassButton(supabase,m,token))
+ })
  document.querySelectorAll('[data-ref-mlp]').forEach(b=>b.onclick=()=>refereeMlpModal(tid,token,(matches||[]).find(x=>x.id===b.dataset.refMlp),tm,t?.court_count));
  document.querySelectorAll('[data-ref-correct]').forEach(b=>b.onclick=()=>{
   const m=(matches||[]).find(x=>x.id===b.dataset.refCorrect);
   document.querySelector('#modal').innerHTML=`<div class="overlay"><form class="modal" id="correctScore"><div class="modalhead"><h2>Sửa kết quả ${esc(scheduledMatchCode(m,g?.name))}</h2><button type="button" class="x">×</button></div><p>${esc(tm[m.team1_id])} vs ${esc(tm[m.team2_id])}</p><div class="twocol"><label>${esc(tm[m.team1_id])}<input name="score1" type="number" min="0" required value="${m.team1_score}"></label><label>${esc(tm[m.team2_id])}<input name="score2" type="number" min="0" required value="${m.team2_score}"></label></div><button class="wide">Lưu kết quả sửa</button><div id="correctMsg"></div></form></div>`;
   const f=document.querySelector('#correctScore');f.querySelector('.x').onclick=()=>document.querySelector('#modal').innerHTML='';
-  f.onsubmit=async e=>{e.preventDefault();const fd=new FormData(f),a=+fd.get('score1'),c=+fd.get('score2');if(a===c)return f.querySelector('#correctMsg').textContent='Tỉ số không được hòa.';const save=f.querySelector('.wide');save.disabled=true;save.textContent='Đang lưu…';const {error}=await supabase.rpc('referee_submit_score',{p_session_token:token,p_match_id:m.id,p_team1_score:a,p_team2_score:c});if(error){save.disabled=false;save.textContent='Lưu kết quả sửa';return refereeWriteError(tid,token,error)}document.querySelector('#modal').innerHTML='';refereeConsole(tid,token,null,true)};
+  f.onsubmit=async e=>{e.preventDefault();const fd=new FormData(f),a=+fd.get('score1'),c=+fd.get('score2');if(a===c)return f.querySelector('#correctMsg').textContent='Tỉ số không được hòa.';const save=f.querySelector('.wide');save.disabled=true;save.textContent='Đang lưu…';const {error}=await supabase.rpc('referee_submit_score',{p_session_token:token,p_match_id:m.id,p_team1_score:a,p_team2_score:c});if(error){save.disabled=false;save.textContent='Lưu kết quả sửa';return refereeWriteError(tid,token,error)}logDesk(m.match_code+' · Sửa '+a+'–'+c);document.querySelector('#modal').innerHTML='';refereeConsole(tid,token,null,true)};
  });
  document.querySelectorAll('[data-live-start],[data-ref-claim]').forEach(b=>b.onclick=async()=>{
   const id=b.dataset.liveStart||b.dataset.refClaim,match=(matches||[]).find(m=>m.id===id);
@@ -513,6 +514,7 @@ async function refereeConsole(tid,token,validated=null,showList=false){
   const winTwo=document.querySelector(`[data-ref-win-two="${id}"]`)?.checked??(match?.status==='playing'?match.win_by_two:false);
   const {error}=await supabase.rpc('referee_start_on_court',{p_session_token:token,p_match_id:id,p_score_target:target,p_win_by_two:winTwo,p_court:openingServer.court,p_previous:match.court_number??null});
   if(error){await refereeWriteError(tid,token,{...error,message:await courtConflictMessage(supabase,id,error)});return refereeConsole(tid,token,null,true)}
+  logDesk(match.match_code+' · Bắt đầu')
   try{sessionStorage.setItem('pantry_opening_server_'+id,JSON.stringify(openingServer))}catch{}
   return loadScoreboard(tid,token,id);
  });
@@ -560,21 +562,23 @@ async function chooseOpeningServer(match,teamNames,eventId,courtCount){
   });
  });
 }
-function secondaryRefereeSession(tid,token){
- try{const saved=JSON.parse(localStorage.getItem(`pantry_ref_${tid}`));return saved?.session_token===token&&saved.is_secondary===true?saved:null}catch{return null}
-}
 let scoreTapLockUntil=0;
 function renderScoreboard(tid,token,state,message='',pulseTeam=0){
- const secondarySession=secondaryRefereeSession(tid,token);
- if(secondarySession&&(state.can_control!==true||state.status!=='playing'))return refereeConsole(tid,token,null,true);
  stopLive();renderEpoch++;
  let openingServer;
  try{openingServer=JSON.parse(sessionStorage.getItem('pantry_opening_server_'+state.match_id))}catch{}
  const canControl=state.can_control===true,s1=+state.team1_score,s2=+state.team2_score,ready=canControl&&state.can_finish===true;
- app.innerHTML=`<main class="scorekeeper-shell"><header class="scorekeeper-header">${secondarySession?`<b>TRỌNG TÀI PHỤ · ${esc(secondarySession.referee_name)}</b>`:'<button class="ghost" id="scoreBack">← Danh sách</button>'}<div><b>${esc(state.match_code)}</b><small>${esc(state.tournament_name)} → ${esc(state.event_name)} · Bảng ${esc(state.group_name)}</small></div>${pantryLogoMarkup('pantry-logo-scorekeeper')}<span class="scorekeeper-live">● LIVE</span></header><div class="scorekeeper-content"><div id="refSecondary"></div>${openingServer?`<p>Giao bóng trước · <b>${esc(openingServer.player)}</b> (${esc(openingServer.team)})</p>`:''}<p>ĐANG ĐÁNH${canControl?' · BẠN ĐANG BẮT':''} · TT: ${esc(state.controller_name||'Chưa có trọng tài')}</p>${!state.is_claimed?'<button id="claimRefMatch">TIẾP TỤC CHẤM ĐIỂM</button>':''}<div class="scorekeeper-rules"><span>ĐÍCH ${state.score_target} ĐIỂM</span><span>${state.win_by_two?'THẮNG CÁCH 2':'THẮNG CÁCH 1'}</span></div><div class="scorekeeper-teams">${[1,2].map(n=>`<section class="scorekeeper-team"><div class="scorekeeper-team-name">${esc(n===1?state.team1_name:state.team2_name)}</div><div class="scorekeeper-score ${pulseTeam===n?'scorekeeper-score-pulse':''}" data-score="${n}">${n===1?s1:s2}</div><div class="scorekeeper-actions"><button class="scorekeeper-plus" data-score-team="${n}" data-score-delta="1" ${canControl?'':'disabled'} aria-label="Cộng một điểm cho ${esc(n===1?state.team1_name:state.team2_name)}">＋</button><button class="scorekeeper-minus" data-score-team="${n}" data-score-delta="-1" ${!canControl||n===1&&s1===0||n===2&&s2===0?'disabled':''} aria-label="Trừ một điểm cho ${esc(n===1?state.team1_name:state.team2_name)}">− <span>Hoàn tác</span></button></div><button class="scorekeeper-timeout" data-timeout-team="${n}" disabled>⏱ TIME OUT · 59s</button></section>`).join('')}</div>${ready?'<button class="scorekeeper-finish" id="finishLive">🏁 KẾT THÚC TRẬN</button>':''}<div class="scorekeeper-feedback" id="scoreFeedback" role="status">${esc(message)}</div>${!canControl||ready?'':'<p class="scorekeeper-hint">Trận chỉ có thể kết thúc khi đạt đích điểm và đủ cách biệt.</p>'}</div><div id="modal"></div></main>`;
+ app.innerHTML=`<main class="scorekeeper-shell"><header class="scorekeeper-header"><button class="ghost" id="scoreBack">← Danh sách</button><div><b>${esc(state.match_code)}</b><small>${esc(state.tournament_name)} → ${esc(state.event_name)} · Bảng ${esc(state.group_name)}</small></div>${pantryLogoMarkup('pantry-logo-scorekeeper')}<span class="scorekeeper-live">● LIVE</span></header><div class="scorekeeper-content">${openingServer?`<p>Giao bóng trước · <b>${esc(openingServer.player)}</b> (${esc(openingServer.team)})</p>`:''}<p>ĐANG ĐÁNH${canControl?' · BẠN ĐANG BẮT':''} · TT: ${esc(state.controller_name||'Chưa có trọng tài')}</p>${!state.is_claimed?'<button id="claimRefMatch">TIẾP TỤC CHẤM ĐIỂM</button>':''}<div class="scorekeeper-rules"><span>ĐÍCH ${state.score_target} ĐIỂM</span><span>${state.win_by_two?'THẮNG CÁCH 2':'THẮNG CÁCH 1'}</span></div><div class="scorekeeper-teams">${[1,2].map(n=>`<section class="scorekeeper-team"><div class="scorekeeper-team-name">${esc(n===1?state.team1_name:state.team2_name)}</div><div class="scorekeeper-score ${pulseTeam===n?'scorekeeper-score-pulse':''}" data-score="${n}">${n===1?s1:s2}</div><div class="scorekeeper-actions"><button class="scorekeeper-plus" data-score-team="${n}" data-score-delta="1" ${canControl?'':'disabled'} aria-label="Cộng một điểm cho ${esc(n===1?state.team1_name:state.team2_name)}">＋</button><button class="scorekeeper-minus" data-score-team="${n}" data-score-delta="-1" ${!canControl||n===1&&s1===0||n===2&&s2===0?'disabled':''} aria-label="Trừ một điểm cho ${esc(n===1?state.team1_name:state.team2_name)}">− <span>Hoàn tác</span></button></div><button class="scorekeeper-timeout" data-timeout-team="${n}" disabled>⏱ TIME OUT · 59s</button></section>`).join('')}</div>${ready?'<button class="scorekeeper-finish" id="finishLive">🏁 KẾT THÚC TRẬN</button>':''}<div class="scorekeeper-feedback" id="scoreFeedback" role="status">${esc(message)}</div>${!canControl||ready?'':'<p class="scorekeeper-hint">Trận chỉ có thể kết thúc khi đạt đích điểm và đủ cách biệt.</p>'}</div><div id="modal"></div></main>`;
  mountRefereeTimeouts(supabase,token,state,app.querySelector('.scorekeeper-shell'));
- mountPrimarySecondaryControls(tid,token,state.group_id,renderEpoch);
- if(!secondarySession)document.querySelector('#scoreBack').onclick=()=>refereeConsole(tid,token,null,true);
+ const deskTools=document.createElement('div')
+ deskTools.className='desk-actions'
+ const exit=document.createElement('button')
+ exit.className='ghost desk-exit';exit.textContent='Logout bảng'
+ exit.onclick=()=>leaveDesk(tid,token)
+ deskTools.append(exit)
+ if(canControl)deskTools.append(matchPassButton(supabase,{id:state.match_id,match_code:state.match_code},token))
+ app.querySelector('.scorekeeper-content').append(deskTools)
+ document.querySelector('#scoreBack').onclick=()=>refereeConsole(tid,token,null,true);
  document.querySelector('#claimRefMatch')?.addEventListener('click',async()=>{
   const {error}=await supabase.rpc('referee_continue_match',{p_session_token:token,p_match_id:state.match_id});
   if(error)await refereeWriteError(tid,token,error);
@@ -588,6 +592,7 @@ function renderScoreboard(tid,token,state,message='',pulseTeam=0){
   const {data,error}=await supabase.rpc('referee_live_adjust',{p_session_token:token,p_match_id:state.match_id,p_team:+b.dataset.scoreTeam,p_delta:+b.dataset.scoreDelta,p_expected_version:state.version,p_expected_team1_score:s1,p_expected_team2_score:s2,p_action_id:crypto.randomUUID()});
   if(error){if(await refereeWriteError(tid,token,error))return loadScoreboard(tid,token,state.match_id);return}
   if(!data||typeof data.can_control!=='boolean')return loadScoreboard(tid,token,state.match_id);
+  if(!data.stale)logDesk(state.match_code+' · '+data.team1_score+'–'+data.team2_score)
   if(!data.stale&&data[`team${b.dataset.scoreTeam}_score`]!==state[`team${b.dataset.scoreTeam}_score`]&&navigator.vibrate)navigator.vibrate(10);
   renderScoreboard(tid,token,data,data.stale?'Điểm đã đổi trên thiết bị khác. Kiểm tra rồi bấm lại.':'Đã lưu điểm',data.stale?0:+b.dataset.scoreTeam);
  });
@@ -599,6 +604,7 @@ function renderScoreboard(tid,token,state,message='',pulseTeam=0){
    const {data,error}=await supabase.rpc('referee_live_finish',{p_session_token:token,p_match_id:state.match_id,p_expected_version:state.version,p_expected_team1_score:s1,p_expected_team2_score:s2});
    if(error){if(await refereeWriteError(tid,token,error))return loadScoreboard(tid,token,state.match_id);return}
    if(data.stale)return renderScoreboard(tid,token,data,'Điểm đã đổi trên thiết bị khác. Hãy xác nhận lại.');
+   logDesk(state.match_code+' · Kết thúc '+s1+'–'+s2)
    refereeConsole(tid,token,null,true);
   };
  };
@@ -637,7 +643,7 @@ async function refereeMlpModal(tid,token,match,tm,courtCount){const db=competiti
  }
  if(needDB)mountDreamOrder(supabase,db.event,match,tm,token);
  if(!canEdit)document.querySelectorAll('#modal input,[data-rg-save]').forEach(control=>control.disabled=true);
- document.querySelectorAll('[data-rg-save]').forEach(b=>b.onclick=async()=>{if(!canEdit)return;const n=+b.dataset.rgSave,a=document.querySelector(`[data-rg1="${n}"]`).value,c=document.querySelector(`[data-rg2="${n}"]`).value;if(a===''||c==='')return alert('Nhập đủ tỉ số.');if(+a===+c)return alert('Tỉ số không được hòa.');if(!confirm(`Xác nhận G${n}: ${a} – ${c}?`))return;const {error}=await supabase.rpc(match.status==='playing'?'referee_live_mlp_game':'referee_submit_mlp_game',{p_session_token:token,p_match_id:match.id,p_game_order:n,p_game_type:b.dataset.type,p_team1_score:+a,p_team2_score:+c});if(error)return refereeWriteError(tid,token,error);document.querySelector('#modal').innerHTML='';refereeConsole(tid,token)});
+ document.querySelectorAll('[data-rg-save]').forEach(b=>b.onclick=async()=>{if(!canEdit)return;const n=+b.dataset.rgSave,a=document.querySelector(`[data-rg1="${n}"]`).value,c=document.querySelector(`[data-rg2="${n}"]`).value;if(a===''||c==='')return alert('Nhập đủ tỉ số.');if(+a===+c)return alert('Tỉ số không được hòa.');if(!confirm(`Xác nhận G${n}: ${a} – ${c}?`))return;const {error}=await supabase.rpc(match.status==='playing'?'referee_live_mlp_game':'referee_submit_mlp_game',{p_session_token:token,p_match_id:match.id,p_game_order:n,p_game_type:b.dataset.type,p_team1_score:+a,p_team2_score:+c});if(error)return refereeWriteError(tid,token,error);logDesk(match.match_code+' · G'+n+' · '+a+'–'+c);document.querySelector('#modal').innerHTML='';refereeConsole(tid,token)});
 }
 
 function login(){stopLive();renderEpoch++;app.innerHTML=`<main class="login"><section><button class="ghost public-login-back" id="loginBack">← Xem giải đấu</button><div class="brand">THE PANTRY</div><h1>Tournament Manager</h1><p>Vận hành giải đấu & minigame pickleball.</p><form id="login"><label>Tên đăng nhập<input name="username" type="text" required autocomplete="username" autocapitalize="none" spellcheck="false"></label><label>Mật khẩu<input name="password" type="password" required></label><button>Đăng nhập</button><div id="msg"></div></form></section></main>`;document.querySelector('#loginBack').onclick=publicDashboard;document.querySelector('#login').onsubmit=async e=>{e.preventDefault();let f=new FormData(e.target);let identifier;try{identifier=loginEmail(f.get('username'))}catch(error){document.querySelector('#msg').textContent=error.message;return}let {error}=await supabase.auth.signInWithPassword({email:identifier,password:f.get('password')});if(error)return document.querySelector('#msg').textContent=error.message;boot()}}
@@ -1832,27 +1838,36 @@ function rankStandings(groups,teams,links,matches){let tm=Object.fromEntries((te
 async function renderRefereeAdmin(tid){const db=competitionClient(supabase,activeEvent);
  const epoch=renderEpoch;
  const isAdmin=String(profile?.role||'').toLowerCase()==='admin'||organizerAccess(tid);
- const [{data:groups},{data:codes},{data:sessions},{data:logs},{data:matches},adminCodes,secondaryCodes]=await Promise.all([
+ const [{data:groups},{data:codes},{data:sessions},{data:logs},{data:matches},adminCodes]=await Promise.all([
   db.from('groups').select('id,name,group_order').eq('tournament_id',tid).order('group_order'),
   db.from('referee_access_codes').select('id,group_id,active,expires_at').eq('tournament_id',tid),
   db.from('referee_sessions').select('id,group_id,referee_name,active,expires_at').eq('tournament_id',tid),
   db.from('referee_score_logs').select('*').eq('tournament_id',tid).order('created_at',{ascending:false}).limit(30),
-  db.from('matches').select('id,match_code').eq('tournament_id',tid),
+  db.from('matches').select('id,match_code,group_id,status').eq('tournament_id',tid).order('match_code'),
   isAdmin?supabase.rpc('admin_event_referee_codes',{p_event_id:db.event.id}):Promise.resolve({data:[]}),
-  String(profile?.role||'').toLowerCase()==='admin'?supabase.rpc('admin_event_secondary_referee_codes',{p_event_id:db.event.id}):Promise.resolve({data:[]})
+
  ]);
  if(epoch!==renderEpoch)return;
  startLive(`admin:referees:${tid}`,()=>renderRefereeAdmin(tid));
- const secondaryByGroup=Object.fromEntries((secondaryCodes.data||[]).map(x=>[x.group_id,x]));
+
  const readableCodes=Object.fromEntries((adminCodes.data||[]).map(x=>[x.group_id,x.readable_code]));
  const cm=Object.fromEntries((codes||[]).map(x=>[x.group_id,x])),gm=Object.fromEntries((groups||[]).map(x=>[x.id,x.name])),mm=Object.fromEntries((matches||[]).map(x=>[x.id,x.match_code])),active=(sessions||[]).filter(x=>x.active&&new Date(x.expires_at)>new Date()&&cm[x.group_id]?.active&&(!cm[x.group_id].expires_at||new Date(cm[x.group_id].expires_at)>new Date()));
  const score=(a,b)=>a==null||b==null?'—':`${a}–${b}`;const actionLabel={live_start:'Bắt đầu',live_takeover:'Nhận bàn',live_plus:'+1',live_minus:'−1',live_finish:'Kết thúc'};
- document.querySelector('#workcontent').innerHTML=`<div class="page-kicker">VẬN HÀNH</div><div class="match-page-title"><div><h1>Quản lý trọng tài</h1><p>Mỗi bảng có một mã riêng. Trọng tài không cần tài khoản.</p></div></div><div class="ref-admin-grid">${(groups||[]).map(g=>{const c=cm[g.id],ss=active.filter(x=>x.group_id===g.id),valid=c?.active&&(!c.expires_at||new Date(c.expires_at)>new Date());return `<div class="panel ref-admin-card"><div><small>BẢNG</small><h2>${esc(g.name)}</h2></div>${valid&&isAdmin?`<div class="ref-admin-code"><small>Mã chính:</small>${adminCodes.error?`<p>Không thể tải mã: ${esc(adminCodes.error.message)}</p>`:readableCodes[g.id]?`<div class="ref-admin-code-row"><strong>${esc(readableCodes[g.id])}</strong><button class="ghost" data-copy-code="${g.id}">Sao chép</button></div><span class="ref-copy-feedback" role="status" data-copy-feedback="${g.id}"></span>`:'<p>Mã cũ không thể hiển thị. Đổi code để xem và sao chép.</p>'}</div>`:''}${valid&&String(profile?.role||'').toLowerCase()==='admin'?secondaryRefereeControls(secondaryByGroup[g.id],{groupId:g.id,error:secondaryCodes.error}):''}<div class="ref-admin-status ${valid?'active':''}">${valid?'● Đang hoạt động':'○ Chưa có code hoạt động'}</div><p>${ss.length?`Đang đăng nhập: <b>${ss.map(x=>esc(x.referee_name)).join(', ')}</b>`:'Chưa có trọng tài đăng nhập.'}</p><div class="ref-admin-actions"><button data-new-code="${g.id}">${valid?'Đổi code':'Tạo code'}</button>${c?.active?`<button class="danger" data-revoke-code="${g.id}">Thu hồi</button>`:''}</div></div>`}).join('')||'<div class="panel">Hãy chia bảng trước.</div>'}</div><div class="panel ref-log"><h2>Nhật ký nhập điểm</h2>${(logs||[]).map(l=>`<div class="ref-log-row"><b>${esc(l.referee_name||'Trọng tài')}</b><span>Bảng ${esc(l.group_name||gm[l.group_id]||'—')} · ${esc(l.match_code||mm[l.match_id]||'Trận đã xóa')}${l.game_order?` · G${l.game_order} ${esc(mlpGameLabel(l.game_type))}`:''}${actionLabel[l.action]?` · ${actionLabel[l.action]}`:''}</span><span>${l.game_order?score(l.old_game_team1_score,l.old_game_team2_score)+' → '+score(l.new_game_team1_score,l.new_game_team2_score):score(l.old_team1_score,l.old_team2_score)+' → '+score(l.new_team1_score,l.new_team2_score)}</span><small>${new Date(l.created_at).toLocaleString('vi-VN')}</small></div>`).join('')||'<p>Chưa có hoạt động.</p>'}</div>`;
+ document.querySelector('#workcontent').innerHTML=`<div class="page-kicker">VẬN HÀNH</div><div class="match-page-title"><div><h1>Quản lý trọng tài</h1><p>Tạo mã bảng trước, sau đó chọn Bắt đơn lẻ để cấp mã từng trận. <a href="/trongtai" target="_blank">Mở trang trọng tài ↗</a></p></div></div><div class="ref-admin-grid">${(groups||[]).map(g=>{const c=cm[g.id],ss=active.filter(x=>x.group_id===g.id),valid=c?.active&&(!c.expires_at||new Date(c.expires_at)>new Date());return `<div class="panel ref-admin-card"><div><small>BẢNG</small><h2>${esc(g.name)}</h2></div>${valid&&isAdmin?`<div class="ref-admin-code"><small>Mã chính:</small>${adminCodes.error?`<p>Không thể tải mã: ${esc(adminCodes.error.message)}</p>`:readableCodes[g.id]?`<div class="ref-admin-code-row"><strong>${esc(readableCodes[g.id])}</strong><button class="ghost" data-copy-code="${g.id}">Sao chép</button></div><span class="ref-copy-feedback" role="status" data-copy-feedback="${g.id}"></span>`:'<p>Mã cũ không thể hiển thị. Đổi code để xem và sao chép.</p>'}</div>`:''}${valid?`<details class="desk-admin" data-pool="${g.id}"><summary>Bắt đơn lẻ</summary></details>`: ''}<div class="ref-admin-status ${valid?'active':''}">${valid?'● Đang hoạt động':'○ Chưa có code hoạt động'}</div><p>${ss.length?`Đang đăng nhập: <b>${ss.map(x=>esc(x.referee_name)).join(', ')}</b>`:'Chưa có trọng tài đăng nhập.'}</p><div class="ref-admin-actions"><button data-new-code="${g.id}">${valid?'Đổi code':'Tạo code'}</button>${c?.active?`<button class="danger" data-revoke-code="${g.id}">Thu hồi</button>`:''}</div></div>`}).join('')||'<div class="panel">Hãy chia bảng trước.</div>'}</div><div class="panel ref-log"><h2>Nhật ký nhập điểm</h2>${(logs||[]).map(l=>`<div class="ref-log-row"><b>${esc(l.referee_name||'Trọng tài')}</b><span>Bảng ${esc(l.group_name||gm[l.group_id]||'—')} · ${esc(l.match_code||mm[l.match_id]||'Trận đã xóa')}${l.game_order?` · G${l.game_order} ${esc(mlpGameLabel(l.game_type))}`:''}${actionLabel[l.action]?` · ${actionLabel[l.action]}`:''}</span><span>${l.game_order?score(l.old_game_team1_score,l.old_game_team2_score)+' → '+score(l.new_game_team1_score,l.new_game_team2_score):score(l.old_team1_score,l.old_team2_score)+' → '+score(l.new_team1_score,l.new_team2_score)}</span><small>${new Date(l.created_at).toLocaleString('vi-VN')}</small></div>`).join('')||'<p>Chưa có hoạt động.</p>'}</div>`;
  document.querySelectorAll('[data-copy-code]').forEach(b=>b.onclick=async()=>{
   try{await navigator.clipboard.writeText(readableCodes[b.dataset.copyCode]);const feedback=document.querySelector(`[data-copy-feedback="${b.dataset.copyCode}"]`);feedback.textContent='✓ Đã sao chép';setTimeout(()=>{if(feedback.isConnected)feedback.textContent=''},2200)}
   catch{alert('Không thể sao chép. Vui lòng chọn và sao chép mã thủ công.')}
  });
- bindSecondaryRefereeControls(document.querySelector('#workcontent'),{client:supabase,tournamentId:tid,onChanged:()=>renderRefereeAdmin(tid)});
+ document.querySelectorAll('.desk-admin').forEach(box=>{
+  const available=(matches||[]).filter(m=>m.group_id===box.dataset.pool&&['scheduled','playing'].includes(m.status))
+  if(!available.length)box.append('Chưa có trận đang mở.')
+  for(const m of available){
+   const line=document.createElement('div')
+   line.append(m.match_code,matchPassButton(supabase,m))
+   box.append(line)
+  }
+ })
+
  document.querySelectorAll('[data-new-code]').forEach(b=>b.onclick=()=>refereeCodeModal(tid,(groups||[]).find(g=>g.id===b.dataset.newCode)));
  document.querySelectorAll('[data-revoke-code]').forEach(b=>b.onclick=async()=>{if(!confirm('Thu hồi code và đăng xuất trọng tài của bảng này?'))return;const {error}=await supabase.rpc('revoke_referee_code',{p_tournament_id:tid,p_group_id:b.dataset.revokeCode});if(error)return alert(error.message);if(epoch===renderEpoch)await renderRefereeAdmin(tid)});
 }
