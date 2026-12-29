@@ -10,6 +10,13 @@ export const drills=[
  ['Phản công nhanh','Counter','Đón bóng nhanh ở tầm hông và phản công thấp vào nửa sân đã chọn.',[1,3,5,7,9,12,15,17,18],'Giữ vợt phía trước, đánh gọn rồi đưa vợt về tư thế sẵn sàng cho quả kế tiếp.',[214,115,238,38]],
  ['Tăng tốc','Speed up','Từ pha dink, chọn bóng thuận lợi để tăng tốc vào khoảng trống đã chọn. Chỉ tính bóng trong sân.',[1,2,4,6,9,12,15,17,18],'Tập chuỗi 3 quả dink rồi tăng tốc vào khoảng trống. Bỏ qua bóng quá thấp.',[112,115,117,34]]
 ]
+// Deductions are expressed in tenths, like the technical rating.
+export const preferences=[
+ {label:'Trên 6.0',deduction:0},
+ {label:'Từ 5.0 đến 6.0',deduction:2},
+ {label:'Dưới 5.0',deduction:4},
+ {label:'Giải nào duyệt là chơi',deduction:5}
+]
 export function rating(counts,gender,pvnaFinalist=false,match=null){
  if(!['nam','nu'].includes(gender)||counts.length!==drills.length||!drills.every((_,i)=>Number.isInteger(counts[i])&&counts[i]>=0&&counts[i]<=20))throw Error('Thiếu kết quả hợp lệ')
  const levels=drills.map((d,i)=>d[3].filter(n=>counts[i]>=n).length)
@@ -21,13 +28,13 @@ export function rating(counts,gender,pvnaFinalist=false,match=null){
  const division=gender==='nu'?'đôi nữ 5.0 PVNA':'nội dung 6.0 PVNA'
  let adjusted=rank
  if(match){
-  if(![0,1,2,3].includes(match.errors)||![0,1].includes(match.frequency))throw Error('Thiếu câu trả lời thực chiến')
+  if(![0,1,2,3].includes(match.errors)||![0,1].includes(match.frequency)||!Number.isInteger(match.preference)||!preferences[match.preference])throw Error('Thiếu câu trả lời thực chiến')
   adjusted=[9,8,6,Math.min(rank,5)][match.errors]
  }
  const needsFinal=adjusted>6
  const capped=needsFinal&&pvnaFinalist!==true
  const eligible=capped?5:adjusted
- const penalty=match?.frequency===1?3:0
+ const penalty=match ? (match.frequency===1?3:0)+preferences[match.preference].deduction : 0
  const score=penalty?(eligible===0?'Dưới ':'')+((base+Math.max(1,eligible)-penalty)/10).toFixed(1):label(eligible)
  return {levels,score,labels:levels.map(label),needsFinal,capped,division,afterThird:label(adjusted)}
 }

@@ -1,4 +1,4 @@
-import {drills,rating} from './pantry-rating.js'
+import {drills,rating,preferences} from './pantry-rating.js'
 const app=document.querySelector('#app')
 let gender='',counts=[],step=-1,editing=false,pvnaFinalist=null,matchAnswers=null
 const positions=['Khai cuộc','Kiểm soát','Tốc độ']
@@ -17,12 +17,12 @@ function court([x,y,a,b],hero=false){
  <circle r="5"/><circle cy="-20" r="5"/><circle cy="20" r="5"/><ellipse cx="21" rx="4" ry="5"/><ellipse cx="-21" rx="4" ry="5"/>
  ${[45,135,225,315].map(n=>'<ellipse transform="rotate('+n+')" cx="25" rx="3.5" ry="5"/>').join('')}</g></g></svg>`
 }
-const info=`<details><summary>Cách tính điểm</summary><p>Mỗi bài có 9 mốc kỹ thuật. Mỗi mốc đạt được tính 1 bậc, chưa đạt mốc đầu tính 0. Lấy trung bình 9 bài rồi làm tròn đến bậc gần nhất.</p><p>Theo barem nội bộ Pantry, nam từ 2.5 đến 3.3+, nữ từ 2.0 đến 2.8+. Cùng số bóng đạt, thang nữ thấp hơn 0.5.</p><p>Số lỗi ở cú thứ 3 quyết định mức thực chiến (nam / nữ). Không lỗi được 3.3+ / 2.8+, 1–2 lỗi được 3.2 / 2.7, 3–4 lỗi được 3.0 / 2.5. Từ 5 lỗi lấy điểm 9 bài kỹ thuật, tối đa 2.9 / 2.4.</p><p>Trên 3.0 nam hoặc 2.5 nữ cần từng vào chung kết nội dung 6.0 PVNA hoặc đôi nữ 5.0 PVNA tương ứng. Nếu chưa, áp dụng 2.9 / 2.4. Cuối cùng, ít đi giải trừ 0.3 điểm.</p></details>`
+const info=`<details><summary>Cách tính điểm</summary><p>Mỗi bài có 9 mốc kỹ thuật. Mỗi mốc đạt được tính 1 bậc, chưa đạt mốc đầu tính 0. Lấy trung bình 9 bài rồi làm tròn đến bậc gần nhất.</p><p>Theo barem nội bộ Pantry, nam từ 2.5 đến 3.3+, nữ từ 2.0 đến 2.8+. Cùng số bóng đạt, thang nữ thấp hơn 0.5.</p><p>Số lỗi ở cú thứ 3 quyết định mức thực chiến (nam / nữ). Không lỗi được 3.3+ / 2.8+, 1–2 lỗi được 3.2 / 2.7, 3–4 lỗi được 3.0 / 2.5. Từ 5 lỗi lấy điểm 9 bài kỹ thuật, tối đa 2.9 / 2.4.</p><p>Trên 3.0 nam hoặc 2.5 nữ cần từng vào chung kết nội dung 6.0 PVNA hoặc đôi nữ 5.0 PVNA tương ứng. Nếu chưa, áp dụng 2.9 / 2.4. Ít đi giải trừ 0.3 điểm. Cộng thêm mức trừ theo nội dung ưu tiên, kể cả khi bạn ít đi giải.</p><ul>${preferences.map(p=>`<li>${p.label} · ${p.deduction?'Trừ '+(p.deduction/10).toFixed(1):'Giữ điểm'}</li>`).join('')}</ul></details>`
 function render(){
  if(step<0){
  app.innerHTML=`<section class="hero"><small>09 BÀI THỬ &nbsp; / &nbsp; PICKLEBALL</small><h1>Bạn đang ở<br><em>trình nào?</em></h1>${court([72,133,228,32],true)}</section>
  <section class="paper"><h2>Chọn thang điểm</h2><div class="pair">${['nam','nu'].map((v,i)=>`<button data-g="${v}" aria-pressed="${gender===v}">${i?'Nữ':'Nam'}</button>`).join('')}</div>
- <p>9 bài thử, mỗi bài 20 quả và 2 câu hỏi thực chiến. Bạn có thể ước lượng theo những buổi chơi gần nhất hoặc nhập kết quả tập thật trên sân.</p>
+ <p>9 bài thử, mỗi bài 20 quả và 3 câu hỏi thực chiến. Bạn có thể ước lượng theo những buổi chơi gần nhất hoặc nhập kết quả tập thật trên sân.</p>
  <button class="primary" id="start" ${gender?'':'disabled'}>Bắt đầu chấm trình &nbsp; →</button>${info}</section>`
  app.querySelectorAll('[data-g]').forEach(btn=>btn.onclick=()=>{gender=btn.dataset.g;app.querySelectorAll('[data-g]').forEach(b=>b.setAttribute('aria-pressed',b===btn));app.querySelector('#start').disabled=false})
  app.querySelector('#start').onclick=()=>go(0)
@@ -65,12 +65,14 @@ function matchQuestions(){
  ${choices('errors',misses,matchAnswers?.errors)}</fieldset>
  <fieldset><legend>2. Bạn có thường xuyên đi đánh giải không?</legend>
  ${choices('frequency',['Có, thường xuyên','Ít khi hoặc chưa từng'],matchAnswers?.frequency)}</fieldset>
+ <fieldset><legend>3. Bạn thường ưu tiên chọn những nội dung giải nào?</legend>
+ ${choices('preference',preferences.map(p=>p.label),matchAnswers?.preference)}</fieldset>
  <div class="actions"><button type="button" id="back" aria-label="Về bài cuối">←</button><button class="primary">Tiếp tục →</button></div></form>`
  app.querySelector('#back').onclick=()=>{editing=false;go(8)}
  app.querySelector('form').onsubmit=e=>{
   e.preventDefault()
   const data=new FormData(e.target)
-  matchAnswers={errors:Number(data.get('errors')),frequency:Number(data.get('frequency'))}
+  matchAnswers={errors:Number(data.get('errors')),frequency:Number(data.get('frequency')),preference:Number(data.get('preference'))}
   go(10)
  }
 }
@@ -78,7 +80,7 @@ function result(){
  const {levels,score,labels,needsFinal,capped,division,afterThird}=rating(counts,gender,pvnaFinalist,matchAnswers)
  if(needsFinal&&pvnaFinalist===null){
   app.innerHTML=`<section class="hero drill"><small>THÀNH TÍCH THI ĐẤU</small><h1>Bạn đã từng vào chung kết ${division} chưa?</h1><br></section>
-  <section class="paper"><article>Để giữ mức điểm trên ${gender==='nu'?'2.5':'3.0'}, bạn cần từng vào chung kết nội dung này. Nếu chưa, mức điểm áp dụng là ${gender==='nu'?'2.4':'2.9'} trước khi xét tần suất thi đấu.</article>
+  <section class="paper"><article>Để giữ mức điểm trên ${gender==='nu'?'2.5':'3.0'}, bạn cần từng vào chung kết nội dung này. Nếu chưa, mức điểm áp dụng là ${gender==='nu'?'2.4':'2.9'} trước khi xét tần suất thi đấu và nội dung ưu tiên.</article>
   <div class="pair"><button id="noFinal">Chưa</button><button class="primary" style="width:auto" id="yesFinal">Đã vào chung kết</button></div>
   <p class="note">Thành tích do bạn tự khai. Kết quả này không thay đổi điểm chính thức trên hồ sơ.</p>
   <button id="review">← Sửa câu trả lời thực chiến</button></section>`
@@ -89,6 +91,7 @@ function result(){
   return
  }
  if(!needsFinal)pvnaFinalist=null
+ const preference=preferences[matchAnswers.preference]
  const statusLine=needsFinal?(capped?'Chưa vào':'Đã vào')+' chung kết '+division+' (tự khai)':''
  const strong=levels.indexOf(Math.max(...levels)),weak=levels.indexOf(Math.min(...levels)),even=levels[strong]===levels[weak]
  const title=even?'Đồng đều cả 9 bài':'Điểm mạnh · '+drills[strong][0]
@@ -100,6 +103,7 @@ function result(){
  <p>Cú thứ 3 · ${misses[matchAnswers.errors]} · ${afterThird}</p>
  ${needsFinal?`<p>${statusLine}${capped?' · '+(gender==='nu'?'2.4':'2.9'):''}</p>`:''}
  <p>${matchAnswers.frequency?'Ít đi giải · Trừ 0.3 điểm':'Thường xuyên đi giải · Giữ điểm'}</p>
+ <p>Nội dung ưu tiên · ${preference.label} · ${preference.deduction?'Trừ '+(preference.deduction/10).toFixed(1)+' điểm':'Giữ điểm'}</p>
  <button id="changeMatch">Sửa thực chiến</button>
  ${needsFinal?'<button id="changeFinal">Sửa thành tích</button>':''}</article>
  <article><small>BUỔI TẬP TIẾP THEO</small><h2>${drills[weak][0]}</h2>${drills[weak][4]}</article>

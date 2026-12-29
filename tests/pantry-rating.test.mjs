@@ -30,7 +30,7 @@ test('Match questions, finals and tournament frequency stack in order',()=>{
   ['nu',['2.8+','2.7','2.5','2.4'],'2.4','2.1','đôi nữ 5.0 PVNA']
  ]){
   for(let errors=0;errors<4;errors++){
-   const assess=(final,frequency)=>rating(Array(9).fill(20),gender,final,{errors,frequency})
+   const assess=(final,frequency)=>rating(Array(9).fill(20),gender,final,{errors,frequency,preference:0})
    assert.equal(assess(true,0).score,expected[errors])
    assert.equal(assess(true,0).division,division)
    assert.equal(assess(false,0).needsFinal,errors<2)
@@ -38,7 +38,17 @@ test('Match questions, finals and tournament frequency stack in order',()=>{
    assert.equal(assess(false,1).score,errors===2?(gender==='nu'?'2.2':'2.7'):reduced)
   }
  }
- assert.equal(rating(Array(9).fill(20),'nam',true,{errors:0,frequency:1}).score,'3.0')
- assert.equal(rating(drills.map(d=>d[3][1]),'nu',false,{errors:3,frequency:0}).score,'2.1')
- assert.throws(()=>rating(Array(9).fill(20),'nam',true,{errors:4,frequency:0}))
+ assert.equal(rating(Array(9).fill(20),'nam',true,{errors:0,frequency:1,preference:0}).score,'3.0')
+ assert.equal(rating(drills.map(d=>d[3][1]),'nu',false,{errors:3,frequency:0,preference:0}).score,'2.1')
+ assert.throws(()=>rating(Array(9).fill(20),'nam',true,{errors:4,frequency:0,preference:0}))
+})
+test('Preferred event deductions stack with frequency after PVNA eligibility',()=>{
+ const hits=Array(9).fill(20)
+ for(const [preference,expected] of ['3.3+','3.1','2.9','2.8'].entries()){
+  const match={errors:0,frequency:0,preference}
+  assert.equal(rating(hits,'nam',true,match).score,expected)
+  assert.equal(rating(hits,'nu',true,match).score,['2.8+','2.6','2.4','2.3'][preference])
+  assert.equal(rating(hits,'nam',false,{...match,frequency:1}).score,['2.6','2.4','2.2','2.1'][preference])
+ }
+ for(const preference of [undefined,-1,4,0.5])assert.throws(()=>rating(hits,'nam',true,{errors:0,frequency:0,preference}))
 })
