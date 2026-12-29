@@ -1,6 +1,6 @@
 import {drills,rating} from './pantry-rating.js'
 const app=document.querySelector('#app')
-let gender='',counts=[],step=-1,editing=false,pvnaFinalist=null
+let gender='',counts=[],step=-1,editing=false,pvnaFinalist=null,matchAnswers=null
 const positions=['Khai cuộc','Kiểm soát','Tốc độ']
 function court([x,y,a,b],hero=false){
  const path='M'+x+' '+y+' Q'+((x+a)/2-31)+' '+(b-16)+' '+a+' '+b
@@ -17,16 +17,17 @@ function court([x,y,a,b],hero=false){
  <circle r="5"/><circle cy="-20" r="5"/><circle cy="20" r="5"/><ellipse cx="21" rx="4" ry="5"/><ellipse cx="-21" rx="4" ry="5"/>
  ${[45,135,225,315].map(n=>'<ellipse transform="rotate('+n+')" cx="25" rx="3.5" ry="5"/>').join('')}</g></g></svg>`
 }
-const info=`<details><summary>Cách tính điểm</summary><p>Mỗi bài có 9 mốc kỹ thuật. Mỗi mốc đạt được tính 1 bậc, chưa đạt mốc đầu tính 0. Lấy trung bình 9 bài rồi làm tròn đến bậc gần nhất.</p><p>Theo barem nội bộ Pantry, nam từ 2.5 đến 3.3+, nữ từ 2.0 đến 2.8+. Cùng số bóng đạt, thang nữ thấp hơn 0.5. Nếu điểm kỹ thuật trên 3.0, bạn cần từng vào chung kết nội dung 6.0 PVNA để giữ mức điểm đó. Nếu chưa, điểm tự chấm là 2.9. Mức 3.0 trở xuống giữ nguyên.</p></details>`
+const info=`<details><summary>Cách tính điểm</summary><p>Mỗi bài có 9 mốc kỹ thuật. Mỗi mốc đạt được tính 1 bậc, chưa đạt mốc đầu tính 0. Lấy trung bình 9 bài rồi làm tròn đến bậc gần nhất.</p><p>Theo barem nội bộ Pantry, nam từ 2.5 đến 3.3+, nữ từ 2.0 đến 2.8+. Cùng số bóng đạt, thang nữ thấp hơn 0.5.</p><p>Số lỗi ở cú thứ 3 quyết định mức thực chiến (nam / nữ). Không lỗi được 3.3+ / 2.8+, 1–2 lỗi được 3.2 / 2.7, 3–4 lỗi được 3.0 / 2.5. Từ 5 lỗi lấy điểm 9 bài kỹ thuật, tối đa 2.9 / 2.4.</p><p>Trên 3.0 nam hoặc 2.5 nữ cần từng vào chung kết nội dung 6.0 PVNA hoặc đôi nữ 5.0 PVNA tương ứng. Nếu chưa, áp dụng 2.9 / 2.4. Cuối cùng, ít đi giải trừ 0.3 điểm.</p></details>`
 function render(){
  if(step<0){
  app.innerHTML=`<section class="hero"><small>09 BÀI THỬ &nbsp; / &nbsp; PICKLEBALL</small><h1>Bạn đang ở<br><em>trình nào?</em></h1>${court([72,133,228,32],true)}</section>
  <section class="paper"><h2>Chọn thang điểm</h2><div class="pair">${['nam','nu'].map((v,i)=>`<button data-g="${v}" aria-pressed="${gender===v}">${i?'Nữ':'Nam'}</button>`).join('')}</div>
- <p>9 bài thử, mỗi bài 20 quả. Bạn có thể ước lượng theo những buổi chơi gần nhất hoặc nhập kết quả tập thật trên sân.</p>
+ <p>9 bài thử, mỗi bài 20 quả và 2 câu hỏi thực chiến. Bạn có thể ước lượng theo những buổi chơi gần nhất hoặc nhập kết quả tập thật trên sân.</p>
  <button class="primary" id="start" ${gender?'':'disabled'}>Bắt đầu chấm trình &nbsp; →</button>${info}</section>`
  app.querySelectorAll('[data-g]').forEach(btn=>btn.onclick=()=>{gender=btn.dataset.g;app.querySelectorAll('[data-g]').forEach(b=>b.setAttribute('aria-pressed',b===btn));app.querySelector('#start').disabled=false})
  app.querySelector('#start').onclick=()=>go(0)
  }else if(step<drills.length)quiz()
+ else if(step===9)matchQuestions()
  else result()
 }
 function go(i){step=i;render();window.scrollTo(0,0);app.querySelector('h1').tabIndex=-1;app.querySelector('h1').focus({preventScroll:true})}
@@ -38,7 +39,7 @@ function quiz(){
  <section class="paper"><p class="task">${task}</p><div class="line"><h2>Số quả đạt</h2><output for="hits" aria-live="polite"></output></div>
  <div class="scale"><button aria-label="Giảm một quả" id="less">−</button><input type="range" id="hits" aria-label="Số quả đạt trên 20" min="0" max="20" value="${counts[step]??10}"><button aria-label="Tăng một quả" id="more">+</button></div>
  <div class="fast">${[0,5,10,15,20].map(n=>`<button data-n="${n}">${n}</button>`).join('')}</div>
- <div class="actions"><button id="back" aria-label="Quay lại">←</button><button class="primary" id="next">${editing?'Cập nhật thẻ':step===8?'Xem thẻ trình':'Tiếp theo'} &nbsp; →</button></div></section>`
+ <div class="actions"><button id="back" aria-label="Quay lại">←</button><button class="primary" id="next">${editing?'Cập nhật thẻ':step===8?'Thực chiến':'Tiếp theo'} &nbsp; →</button></div></section>`
  const range=app.querySelector('input'),next=app.querySelector('#next')
  function set(n){
  counts[step]=n
@@ -51,41 +52,65 @@ function quiz(){
  app.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>set(Number(b.dataset.n)))
  app.querySelector('#less').onclick=()=>set(Math.max(0,Number(range.value)-1))
  app.querySelector('#more').onclick=()=>set(Math.min(20,Number(range.value)+1))
- app.querySelector('#back').onclick=()=>go(editing?9:step-1)
- next.onclick=()=>go(editing?9:step+1)
+ app.querySelector('#back').onclick=()=>go(editing?10:step-1)
+ next.onclick=()=>go(editing?10:step+1)
  set(counts[step])
 }
+const misses=['Không hỏng quả nào','Hỏng 1–2 quả','Hỏng 3–4 quả','Hỏng từ 5 quả']
+function matchQuestions(){
+ const choices=(name,labels,selected)=>labels.map((text,i)=>`<label><input type="radio" required name="${name}" value="${i}" ${i===selected?'checked':''}>${text}</label>`).join('')
+ app.innerHTML=`<section class="hero drill"><small>SAU 9 BÀI KỸ THUẬT</small><h1>Vào trận thật</h1><br></section>
+ <form class="paper match-questions">
+ <fieldset><legend>1. Trong một trận, bạn thường đánh hỏng bao nhiêu quả ở cú thứ 3?</legend>
+ ${choices('errors',misses,matchAnswers?.errors)}</fieldset>
+ <fieldset><legend>2. Bạn có thường xuyên đi đánh giải không?</legend>
+ ${choices('frequency',['Có, thường xuyên','Ít khi hoặc chưa từng'],matchAnswers?.frequency)}</fieldset>
+ <div class="actions"><button type="button" id="back" aria-label="Về bài cuối">←</button><button class="primary">Tiếp tục →</button></div></form>`
+ app.querySelector('#back').onclick=()=>{editing=false;go(8)}
+ app.querySelector('form').onsubmit=e=>{
+  e.preventDefault()
+  const data=new FormData(e.target)
+  matchAnswers={errors:Number(data.get('errors')),frequency:Number(data.get('frequency'))}
+  go(10)
+ }
+}
 function result(){
- const {levels,score,labels,needsFinal,capped}=rating(counts,gender,pvnaFinalist)
+ const {levels,score,labels,needsFinal,capped,division,afterThird}=rating(counts,gender,pvnaFinalist,matchAnswers)
  if(needsFinal&&pvnaFinalist===null){
-  app.innerHTML=`<section class="hero drill"><small>SAU 9 BÀI KỸ THUẬT</small><h1>Bạn đã từng vào chung kết nội dung 6.0 PVNA chưa?</h1><br></section>
-  <section class="paper"><article>Để nhận điểm tự chấm trên 3.0, bạn cần từng vào chung kết nội dung này. Nếu chưa, điểm của bạn sẽ là 2.9.</article>
+  app.innerHTML=`<section class="hero drill"><small>THÀNH TÍCH THI ĐẤU</small><h1>Bạn đã từng vào chung kết ${division} chưa?</h1><br></section>
+  <section class="paper"><article>Để giữ mức điểm trên ${gender==='nu'?'2.5':'3.0'}, bạn cần từng vào chung kết nội dung này. Nếu chưa, mức điểm áp dụng là ${gender==='nu'?'2.4':'2.9'} trước khi xét tần suất thi đấu.</article>
   <div class="pair"><button id="noFinal">Chưa</button><button class="primary" style="width:auto" id="yesFinal">Đã vào chung kết</button></div>
   <p class="note">Thành tích do bạn tự khai. Kết quả này không thay đổi điểm chính thức trên hồ sơ.</p>
-  <button class="primary" id="review">← Xem lại bài cuối</button></section>`
-  app.querySelector('#review').onclick=()=>{editing=false;go(8)}
+  <button id="review">← Sửa câu trả lời thực chiến</button></section>`
+  app.querySelector('#review').onclick=()=>go(9)
   for(const answer of [false,true]){
-   app.querySelector(answer?'#yesFinal':'#noFinal').onclick=()=>{pvnaFinalist=answer;go(9)}
+   app.querySelector(answer?'#yesFinal':'#noFinal').onclick=()=>{pvnaFinalist=answer;go(10)}
   }
   return
  }
  if(!needsFinal)pvnaFinalist=null
- const statusLine=capped?'Chưa vào chung kết 6.0 PVNA · Áp dụng mức 2.9':needsFinal?'Đã vào chung kết 6.0 PVNA (tự khai)':''
+ const statusLine=needsFinal?(capped?'Chưa vào':'Đã vào')+' chung kết '+division+' (tự khai)':''
  const strong=levels.indexOf(Math.max(...levels)),weak=levels.indexOf(Math.min(...levels)),even=levels[strong]===levels[weak]
  const title=even?'Đồng đều cả 9 bài':'Điểm mạnh · '+drills[strong][0]
  const scale=gender==='nam'?'Nam':'Nữ'
  app.innerHTML=`<section class="hero card"><small>THẺ TRÌNH &nbsp; / &nbsp; ${scale} &nbsp; · &nbsp; TỰ CHẤM</small><h1>${score}</h1><strong>${title}</strong>
  <div class="chart">${levels.map((n,i)=>`<div><i style="height:${4+n*9}px"></i>${i+1}</div>`).join('')}</div></section>
  <section class="paper"><p class="note">Điểm kỹ thuật tham khảo. Điểm trên hồ sơ VĐV vẫn giữ nguyên.</p>
- ${needsFinal?`<article>${statusLine}<br><button id="changeFinal">Sửa câu trả lời</button></article>`:''}
+ <article class="match-summary"><small>THỰC CHIẾN</small>
+ <p>Cú thứ 3 · ${misses[matchAnswers.errors]} · ${afterThird}</p>
+ ${needsFinal?`<p>${statusLine}${capped?' · '+(gender==='nu'?'2.4':'2.9'):''}</p>`:''}
+ <p>${matchAnswers.frequency?'Ít đi giải · Trừ 0.3 điểm':'Thường xuyên đi giải · Giữ điểm'}</p>
+ <button id="changeMatch">Sửa thực chiến</button>
+ ${needsFinal?'<button id="changeFinal">Sửa thành tích</button>':''}</article>
  <article><small>BUỔI TẬP TIẾP THEO</small><h2>${drills[weak][0]}</h2>${drills[weak][4]}</article>
  <button class="primary" id="share">Chia sẻ thẻ trình ↗</button><div role="status"></div>
  <h2>9 bài kỹ thuật</h2><p>Chạm vào từng bài để sửa số quả đạt.</p>
  ${drills.map(([name],i)=>`<button class="row" data-edit="${i}"><span>${i+1}. ${name}</span><span>${counts[i]}/20</span><b>${labels[i]} ›</b></button>`).join('')}
  ${info}<button id="reset">Chấm lại từ đầu</button></section>`
  app.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{editing=true;go(Number(b.dataset.edit))})
- app.querySelector('#changeFinal')?.addEventListener('click',()=>{pvnaFinalist=null;go(9)})
- app.querySelector('#reset').onclick=()=>{pvnaFinalist=null;editing=false;counts=[];gender='';go(-1)}
+ app.querySelector('#changeMatch').onclick=()=>go(9)
+ app.querySelector('#changeFinal')?.addEventListener('click',()=>{pvnaFinalist=null;go(10)})
+ app.querySelector('#reset').onclick=()=>{pvnaFinalist=null;matchAnswers=null;editing=false;counts=[];gender='';go(-1)}
  app.querySelector('#share').onclick=async()=>{
  const text='THE PANTRY • Điểm tự chấm '+scale+' '+score+'\n'+title+'\n'+location.origin+location.pathname
  const status=app.querySelector('[role=status]')

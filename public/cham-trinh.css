@@ -50,3 +50,10 @@ article h2{margin:4px 0}
 #reset{margin-top:18px}
 @media(max-height:740px),(max-width:360px){header{height:48px}.hero,.paper{padding:16px}.court{height:116px}.progress{margin:6px 0}.actions{margin-top:12px}.drill h1{font-size:25px}}
 @media(prefers-reduced-motion:reduce){.court circle:has(animateMotion){display:none}}
+.match-questions fieldset{border:0;margin:0 0 24px;padding:0;min-width:0}
+.match-questions legend{font-weight:750;font-size:18px;line-height:1.35;margin-bottom:12px;padding:0}
+.match-questions label{cursor:pointer;display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:12px;border:1px solid #d9dfcd;margin-bottom:7px;background:#f4f6ee;font-weight:600}
+.match-questions label:has(:checked){background:#ddf68a;border-color:#678136}
+.match-questions input{flex:none;width:18px;height:18px;margin:0}
+.match-summary button{padding:8px 12px;background:#fffef9}
+.match-summary p{margin:7px 0 12px}
