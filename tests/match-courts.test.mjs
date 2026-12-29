@@ -23,7 +23,8 @@ test('assign, change, remove are event scoped and do not touch scores or match s
 });
 test('court labels and options handle unassigned and future court numbers',()=>{
  assert.equal(courtLabel(null),'');assert.equal(courtLabel(3),'SÂN 3');
- assert.deepEqual(courtOptions(null),[1,2,3,4,5,6]);assert.ok(courtOptions(9).includes(9));
+ assert.deepEqual(courtOptions(null),[1,2,3,4,5,6]);assert.ok(courtOptions(9,9).includes(9));
+ assert.ok(!courtOptions(9,6).includes(9));
 });
 test('unique-index race error resolves occupied court across events in the tournament',async()=>{
  const queries=[];let index=0;
@@ -34,8 +35,8 @@ test('unique-index race error resolves occupied court across events in the tourn
 });
 const source=fs.readFileSync(new URL('../src.js',import.meta.url),'utf8');
 test('actual next-match rendering shows assigned court or waiting, never a time',()=>{
- const node={innerHTML:''};const context=vm.createContext({document:{querySelector:()=>node},nextMatch,courtLabel,Set,esc:s=>s,context:{matches:[{id:'m',match_code:'A07',status:'scheduled',court_number:3,team1_id:'a',team2_id:'b'}]},teamMap:{a:'Alpha',b:'Beta'}});
- const start=source.indexOf('const renderNext=');const end=source.indexOf('\n renderNext();',start);
+ const node={innerHTML:''};const context=vm.createContext({document:{querySelector:()=>node},showVideoGames(){},nextMatch,courtLabel,Set,esc:s=>s,context:{matches:[{id:'m',match_code:'A07',status:'scheduled',court_number:3,team1_id:'a',team2_id:'b'}]},teamMap:{a:'Alpha',b:'Beta'}});
+ const start=source.indexOf('const renderNext=');const end=source.indexOf('\n if(tab==="video")',start);
  vm.runInContext(source.slice(start,end)+'\nrenderNext();',context);
  assert.match(node.innerHTML,/SÂN 3/);assert.match(node.innerHTML,/Alpha/);
  context.context.matches[0].court_number=null;vm.runInContext('renderNext()',context);assert.match(node.innerHTML,/ĐANG CHỜ SÂN/);
@@ -61,22 +62,31 @@ test('homepage snapshot retrieves courts for the requested sessions, separate fr
   assert.equal(requests.length,2);
  }finally{globalThis.fetch=oldFetch;}
 });
+const permissions=source.slice(source.indexOf('const isOrganizer='),source.indexOf('async function loadOrganizerState('));
+const matchCode=source.slice(source.indexOf('function scheduledMatchCode('),source.indexOf('async function loadTeamProfiles('));
 test('court UI stays role gated, serves both scoring formats, and is compact',()=>{
  const ui=source.slice(source.indexOf('function mountCourtSelect('),source.indexOf('async function renderMatches('));
- assert.match(ui,/\['admin','staff'\]/);assert.match(ui,/aria-label/);assert.match(ui,/Chưa xếp sân/);
- assert.match(source,/\[data-save\],\[data-open-mlp\]/);assert.match(source,/data-court-match/);
+ assert.match(permissions,/\['admin','staff'\]/);assert.match(ui,/!canOperate\(tid\)/);assert.match(ui,/aria-label/);assert.match(ui,/Chưa xếp sân/);
+ assert.match(source,/data-group-court/);
+ assert.doesNotMatch(source,/video-enable|showBroadcasterQR|Bật LIVE/i);
+ assert.doesNotMatch(fs.readFileSync(new URL('../video-ui.js',import.meta.url),'utf8'),/showBroadcasterQR|video-qr|Bật LIVE/i);
  const css=fs.readFileSync(new URL('../style.css',import.meta.url),'utf8');assert.match(css,/\.match-court-select\{[^}]*max-width:150px/);assert.match(css,/\.public-court\{display:block/);
 });
 test('court dropdown saves changes, removes assignment, and restores value on failure',async()=>{
  let select;const alerts=[],saved=[];let fail=false;
- const context=vm.createContext({profile:{role:'staff'},courtOptions,document:{createElement:()=>select={setAttribute(){}}},assignCourt:async(db,tid,id,value)=>{if(fail)throw {message:'Sân 3 đang có trận A07.'};saved.push({db,tid,id,value});return {court_number:value===''?null:Number(value)};},courtConflictMessage:async(client,id,error)=>error.message,supabase:{},alert:message=>alerts.push(message)});
- vm.runInContext(source.slice(source.indexOf('function mountCourtSelect('),source.indexOf('async function renderMatches(')),context);
+ const context=vm.createContext({profile:{role:'staff'},currentTournament:{court_count:6},courtOptions,document:{createElement:()=>select={setAttribute(){}}},assignCourt:async(db,tid,id,value)=>{if(fail)throw {message:'Sân 3 đang có trận A07.'};saved.push({db,tid,id,value});return {court_number:value===''?null:Number(value)};},courtConflictMessage:async(client,id,error)=>error.message,supabase:{},alert:message=>alerts.push(message)});
+ vm.runInContext(permissions+matchCode+source.slice(source.indexOf('function mountCourtSelect('),source.indexOf('async function renderMatches(')),context);
  context.match={id:'m',match_code:'A01',court_number:2};context.db={event:{id:'e'}};context.host={append(){}};
  vm.runInContext("mountCourtSelect(host,match,db,'cup')",context);
  assert.equal(select.value,'2');select.value='5';await select.onchange();assert.equal(context.match.court_number,5);
  select.value='';await select.onchange();assert.equal(context.match.court_number,null);
  fail=true;select.value='3';await select.onchange();assert.equal(select.value,'');assert.equal(select.disabled,false);assert.deepEqual(alerts,['Sân 3 đang có trận A07.']);
  assert.equal(saved[0].db,context.db);assert.equal(saved[0].tid,'cup');
+ context.Option=class{constructor(label,value){this.label=label;this.value=value}};
+ context.document.createElement=()=>select={setAttribute(){},add(option){this.previous=option}};
+ context.match.court_number=9;
+ vm.runInContext("mountCourtSelect(host,match,db,'cup')",context);
+ assert.equal(select.value,'9');assert.equal(select.previous.value,'9');assert.equal(select.previous.disabled,true);
  context.profile.role='player';select=null;vm.runInContext("mountCourtSelect(host,match,db,'cup')",context);assert.equal(select,null);
 });
 
@@ -87,11 +97,15 @@ test('group renderer mounts a court selector for every Admin/Staff match indepen
   const hosts=[];const work={set innerHTML(html){
    this.html=html;hosts.splice(0,hosts.length,...[...html.matchAll(/data-group-court="([^"]+)"/g)].map(m=>({dataset:{groupCourt:m[1]},children:[],append(node){this.children.push(node)}})));
   }};
-  const db={from(table){const q={select(){return q},eq(){return q},order(){return q},then(resolve){return Promise.resolve({data:table==='matches'?matches:table==='groups'?[{id:'g',name:'A'}]:[]}).then(resolve)}};return q}};
-  const context=vm.createContext({profile:{role},courtOptions,competitionClient:()=>db,supabase:{},activeEvent:{},renderEpoch:0,currentTournament:{name:'Cup',format:basic?'mlp':'doubles'},standingsData:async()=>[],getMlpConfig:async()=>({style:'basic'}),fairMatchOrder:m=>m,esc:s=>String(s??''),startLive(){},document:{querySelector:()=>work,querySelectorAll:selector=>selector==='#workcontent [data-group-court]'?hosts:[],createElement:()=>({setAttribute(){}})}});
-  vm.runInContext(source.slice(source.indexOf('function mountCourtSelect('),source.indexOf('async function standingsData(')),context);
+  const db={event:{id:'e'},from(table){const q={select(){return q},eq(){return q},order(){return q},then(resolve){return Promise.resolve({data:table==='matches'?matches:table==='groups'?[{id:'g',name:'A'}]:[]}).then(resolve)}};return q}};
+  const context=vm.createContext({profile:{role},courtOptions,competitionClient:()=>db,supabase:{rpc:async()=>({data:[]})},activeEvent:{},renderEpoch:0,currentTournament:{name:'Cup',format:basic?'mlp':'doubles'},standingsData:async()=>[],getMlpConfig:async()=>({style:'basic'}),fairMatchOrder:m=>m,esc:s=>String(s??''),startLive(){},document:{querySelector:()=>work,querySelectorAll:selector=>selector==='#workcontent [data-group-court]'?hosts:[],createElement:()=>({setAttribute(){}})}});
+  vm.runInContext(permissions+matchCode+source.slice(source.indexOf('function mountCourtSelect('),source.indexOf('async function standingsData(')),context);
   await vm.runInContext("renderMatches('cup')",context);
   assert.equal(hosts.length,2);
+  assert.doesNotMatch(work.html,/Bật LIVE/i);
+  assert.match(work.html,/🔴 LIVE/);
+  assert.equal((work.html.match(/data-reorder=/g)||[]).length,role==='player'?0:4);
+  assert.equal(work.html.includes('data-default-court='),role!=='player');
   assert.match(work.html,basic?/data-open-mlp=/:/data-save=/);
   for(const [i,host] of hosts.entries()){
    assert.equal(host.children.length,role==='player'?0:1);
@@ -101,4 +115,19 @@ test('group renderer mounts a court selector for every Admin/Staff match indepen
    for(let court=1;court<=6;court++)assert.ok(select.innerHTML.includes(`Sân ${court}</option>`));
   }
  }
+});
+
+test('knockout keeps the viewer and does not inject per-match broadcast controls',async()=>{
+ const calls=[],appended=[];
+ const card={append(node){appended.push(node)}};
+ const context=vm.createContext({
+  activeEvent:{id:'e'},renderEpoch:1,profile:{role:'admin'},supabase:{},
+  document:{querySelector:()=>card,createElement:()=>({})},
+  renderManagedKnockout:({mountLive})=>mountLive([{id:'m'}]),
+  mountPublicVideo:scope=>calls.push([scope.tournament_id,scope.event_id])
+ });
+ vm.runInContext(permissions+source.slice(source.indexOf('async function renderKnockout('),source.indexOf('function stageLabel(')),context);
+ await vm.runInContext("renderKnockout('cup')",context);
+ assert.deepEqual(calls,[['cup','e']]);
+ assert.deepEqual(appended,[]);
 });

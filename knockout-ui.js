@@ -245,7 +245,7 @@ export async function renderManagedKnockout({client,event,host,standingsData,isC
         };
       }
     }
-    mountLive(managed&&event.format==='doubles'?matches.filter(m=>m.team1_id&&m.team2_id):[]);
+    mountLive();
     if(event.format!=='doubles'){controls.textContent='MLP knockout chưa được bật. MLP hiện tại tiếp tục hoạt động như trước.';return}
     if(event.consolation_of){controls.remove();return}
     if(started){controls.textContent='Knockout đã bắt đầu. Không thể tạo lại nhánh.';return}

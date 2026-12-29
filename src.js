@@ -1790,15 +1790,6 @@ async function renderMatches(tid){const db=competitionClient(supabase,activeEven
     });
   }
   if(canOperate(tid)){
-    document.querySelectorAll('[data-save],[data-open-mlp]').forEach(control=>{
-      const button=document.createElement('button');button.type='button';button.className='secondary video-enable';button.textContent='Bật LIVE';
-      const matchId=control.dataset.save||control.dataset.openMlp;
-      const tools=control.closest('.match-card').querySelector('.call-order');
-      tools.append(button);
-      button.onclick=async()=>{button.disabled=true;try{const {showBroadcasterQR}=await import('./video-ui.js');await showBroadcasterQR(supabase,matchId)}catch(error){alert(error.message)}finally{button.disabled=false}};
-    });
-  }
-  if(canOperate(tid)){
     document.querySelectorAll('[data-save]').forEach(control=>{
       const match=(matches||[]).find(m=>m.id===control.dataset.save);
       if(!match||match.status!=='playing'||match.stage!=='group')return;
@@ -1946,14 +1937,8 @@ function mountConsolation(host,event,isCurrent){
  };
 }
 
-async function renderKnockout(tid){const epoch=renderEpoch,event={...activeEvent};await renderManagedKnockout({client:supabase,event,canReplaceTeam:String(profile?.role||'').toLowerCase()==='admin',host:document.querySelector('#workcontent'),standingsData:()=>standingsData(tid),mountConsolation:host=>mountConsolation(host,event,()=>epoch===renderEpoch&&activeEvent?.id===event.id),isCurrent:()=>epoch===renderEpoch&&activeEvent?.id===event.id,mountCourt:(host,match,db)=>mountCourtSelect(host,match,db,tid),mountLive:matches=>{
+async function renderKnockout(tid){const epoch=renderEpoch,event={...activeEvent};await renderManagedKnockout({client:supabase,event,canReplaceTeam:String(profile?.role||'').toLowerCase()==='admin',host:document.querySelector('#workcontent'),standingsData:()=>standingsData(tid),mountConsolation:host=>mountConsolation(host,event,()=>epoch===renderEpoch&&activeEvent?.id===event.id),isCurrent:()=>epoch===renderEpoch&&activeEvent?.id===event.id,mountCourt:(host,match,db)=>mountCourtSelect(host,match,db,tid),mountLive:()=>{
   if(epoch!==renderEpoch||activeEvent?.id!==event.id)return;
-  if(canOperate(tid))for(const match of matches){
-    const card=document.querySelector(`#workcontent [data-knockout-match="${match.id}"]`);if(!card)continue;
-    const button=document.createElement('button');button.type='button';button.className='secondary video-enable';button.textContent='Bật LIVE';
-    card.append(button);
-    button.onclick=async()=>{button.disabled=true;try{const {showBroadcasterQR}=await import('./video-ui.js');await showBroadcasterQR(supabase,match.id)}catch(error){alert(error.message)}finally{button.disabled=false}};
-  }
   mountPublicVideo({tournament_id:tid,event_id:event.id},undefined,supabase);
 }})}
 function stageLabel(s){return ({playoff:'Playoff',round_of_16:'1/16',quarterfinal:'Tứ kết',semifinal:'Bán kết',final:'Chung kết'})[s]||s}

@@ -262,22 +262,10 @@
   .match-control-page .match-card>*{grid-column:1;min-width:0}
   .match-control-page .match-card .call-order{display:grid;grid-template-columns:31px minmax(0,1fr);width:100%}
   .match-control-page .match-card .call-order small{white-space:normal;overflow-wrap:anywhere}
-  .match-control-page .match-card .video-enable{grid-column:1/-1;justify-self:start;min-height:44px;margin-top:0}
   .match-control-page .match-card .versus{grid-template-columns:minmax(0,1fr)}
   .match-control-page .match-card .team-name{min-width:0;white-space:normal;overflow-wrap:anywhere}
   .match-control-page .match-card .score-box,.match-control-page .match-card .series-result{justify-content:flex-start}
   .match-control-page .match-card .save-score,.match-control-page .match-card .open-mlp{min-height:44px}
-}
-
-/* Desktop: reserve a LIVE column beside the compact order/code stack. */
-@media(min-width:961px){
-  .match-control-page .group-matches:has(.video-enable) :is(.match-card,.match-list-head){grid-template-columns:136px minmax(0,1fr) 150px 108px}
-  .match-control-page .match-card .call-order:has(.video-enable){display:grid;grid-template-columns:48px 80px;gap:4px 8px;min-width:0}
-  .match-control-page .call-order:has(.video-enable)>span{grid-column:1;grid-row:1}
-  .match-control-page .call-order:has(.video-enable)>small{grid-column:1;grid-row:2;overflow-wrap:anywhere}
-  .match-control-page .call-order>.video-enable{grid-column:2;grid-row:1/3;width:100%;min-width:0;margin:0;padding:8px 6px;font-size:12px;white-space:nowrap}
-  .match-control-page .match-card:has(.video-enable) .versus{min-width:0;grid-template-columns:minmax(0,1fr) 30px minmax(0,1fr)}
-  .match-control-page .match-card:has(.video-enable) .team-name{min-width:0;overflow-wrap:anywhere}
 }
 
 /* Compact public spectator progress, using the existing Pantry palette. */
@@ -296,12 +284,18 @@
 .match-court-select{display:block;width:100%;max-width:150px;margin-top:6px;padding:6px;font-size:12px;min-height:36px}
 .public-court{display:block;font-size:10px;line-height:1.5;white-space:nowrap;color:#527064}
 .bracket-match .match-court-select{display:inline-block;margin-left:8px}
-.call-order>.match-court-select{grid-column:1/-1;grid-row:3;min-width:0}
-
+/* Keep match order, code and arrows together above the court selector. */
+.match-control-page .match-card .call-order:has(.match-court-select){display:grid;grid-template-columns:31px minmax(0,1fr) auto;gap:4px 7px;min-width:0}
+.match-control-page .call-order>.match-reorder{grid-column:3;grid-row:1}
+.match-control-page .call-order>small{overflow-wrap:anywhere}
+.match-control-page .call-order>:is(.match-court-select,button){grid-column:1/-1;min-width:0}
+@media(min-width:961px){
+  .match-control-page .group-matches:has(.match-court-select) :is(.match-card,.match-list-head){grid-template-columns:136px minmax(0,1fr) 150px 108px}
+  .match-control-page .match-card:has(.match-court-select) .versus{min-width:0;grid-template-columns:minmax(0,1fr) 30px minmax(0,1fr)}
+  .match-control-page .match-card:has(.match-court-select) .team-name{min-width:0;overflow-wrap:anywhere}
+}
 @media(min-width:901px) and (max-width:960px){
- .match-control-page .call-order:has(.match-court-select){display:grid;grid-template-columns:31px minmax(0,1fr);grid-column:1/-1;min-width:0}
- .match-control-page .call-order>.video-enable{grid-column:1/-1;grid-row:2;justify-self:start}
- .match-control-page .call-order>.match-court-select{grid-column:1/-1;grid-row:3}
+ .match-control-page .call-order:has(.match-court-select){grid-column:1/-1}
 }
 
 /* Public match links and event-specific team journeys. */

@@ -51,7 +51,6 @@
  .match-control-page .call-order{row-gap:8px!important}
  .match-control-page .call-order .match-court-select{max-width:100%;font-size:16px!important;min-height:44px}
  .match-reorder button{min-height:44px;min-width:44px;font-size:18px;padding:5px 9px}
- .match-control-page .match-card .video-enable{min-height:44px}
  .live-standing{max-width:100%;overflow-x:auto}
  .live-standing th,.live-standing td{padding:8px 5px}
  .live-standing td:nth-child(2){white-space:normal;overflow-wrap:break-word;min-width:85px}

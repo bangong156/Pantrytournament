@@ -1,4 +1,3 @@
-import QRCode from 'qrcode';
 import './video.css';
 import {recordMatch,restoreRecordings} from './video-recorder.js';
 
@@ -7,37 +6,6 @@ export async function post(endpoint,body,token,signal){
   let result;try{result=await response.json();}catch{throw new Error('Dịch vụ LIVE chưa sẵn sàng.');}
   if(!response.ok)throw Object.assign(new Error(result.error||'Không thể kết nối LIVE.'),{status:response.status});
   return result;
-}
-
-// Preserve a newly created invitation when the operator closes/reopens the QR.
-const invitations=new Map();
-export async function showBroadcasterQR(supabase,matchId){
-  const host=document.querySelector('#modal');
-  host.innerHTML='<div class="overlay"><section class="modal video-qr" role="dialog" aria-modal="true" aria-label="Bật LIVE"><div class="modalhead"><h2>Bật LIVE</h2><button class="x" aria-label="Đóng">×</button></div><p role="status">Đang tạo QR…</p><canvas hidden></canvas><a hidden target="_blank" rel="noopener noreferrer">Mở trang phát trên thiết bị này</a></section></div>';
-  const panel=host.querySelector('.video-qr'),message=panel.querySelector('p');
-  panel.querySelector('.x').onclick=()=>host.replaceChildren();
-  try{
-    let result=invitations.get(matchId);
-    if(!result||Date.parse(result.invite_expires_at)<=Date.now()){
-      const {data:{session}}=await supabase.auth.getSession();
-      if(!session)throw new Error('Vui lòng đăng nhập lại.');
-      result=await post('video-create',{match_id:matchId},session.access_token);
-      invitations.set(matchId,result);
-    }
-    const url=new URL(result.broadcaster_url,location.origin);
-    if(url.origin!==location.origin)throw new Error('Liên kết LIVE không hợp lệ.');
-    const canvas=panel.querySelector('canvas');
-    await QRCode.toCanvas(canvas,url.href,{width:280,margin:2});
-    canvas.hidden=false;
-    const link=panel.querySelector('a');link.href=url.href;link.hidden=false;
-    message.textContent=`Quét QR bằng điện thoại quay trận. Chỉ gửi cho người phát LIVE. QR có hiệu lực đến ${new Date(result.invite_expires_at).toLocaleTimeString('vi-VN')}.`;
-    const cancel=document.createElement('button');cancel.className='secondary';cancel.textContent='Hủy phiên / tạo QR mới';panel.append(cancel);
-    cancel.onclick=async()=>{
-      cancel.disabled=true;
-      try{await post('video-broadcast',{action:'stop',session_id:result.session_id,token:result.invite_token});invitations.delete(matchId);host.replaceChildren();}
-      catch(error){message.textContent=error.message;cancel.disabled=false;}
-    };
-  }catch(error){message.textContent=error.message;}
 }
 
 export async function cameraFeed(){

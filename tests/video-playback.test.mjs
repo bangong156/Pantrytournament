@@ -65,11 +65,11 @@ test('rechecks stop, expiry, input replacement and match ownership before exposi
 
 // Run the real browser module with a small DOM/WebRTC harness, without a camera or network.
 function browser(handler,intercept=()=>undefined){
-  const makeNode=()=>({children:[],textContent:'',append(child){this.children.push(child);},replaceChildren(){this.children=[];this.textContent='';}});
+  const makeNode=()=>({children:[],textContent:'',setAttribute(name,value){this[name]=value;},append(child){this.children.push(child);},replaceChildren(){this.children=[];this.textContent='';}});
   const slot={...makeNode(),dataset:{publicVideo:id,videoLabel:'A01'}};
   const video={srcObject:null,play:async()=>{}};
   const nodes={'video':video,'p':makeNode(),'[data-retry]':makeNode(),'h2':makeNode(),'.x':makeNode()};
-  const panel={querySelector:selector=>nodes[selector],isConnected:true};
+  const panel={querySelector:selector=>nodes[selector],classList:{remove(){},toggle(){}},isConnected:true};
   const overlay=makeNode();panel.parentElement=overlay;
   const host={...makeNode(),querySelector:selector=>selector==='.overlay'?overlay:panel};
   const liveCount=makeNode(),state={...makeNode(),dataset:{matchState:id,baseStatus:'SẮP ĐẤU'} };
@@ -84,6 +84,7 @@ function browser(handler,intercept=()=>undefined){
     close(){this.closed=true;}
   }
   const context=vm.createContext({URLSearchParams,URL,AbortController,Map,RTCPeerConnection:Peer,
+    mountVideoScreen:()=>()=>{},
     MediaStream:class{getTracks(){return [];}addTrack(){}},
     window:{RTCPeerConnection:Peer,addEventListener(){},removeEventListener(){}},
     document:{querySelectorAll:selector=>selector==='[data-match-state]'?[state]:[slot],querySelector:selector=>selector==='[data-live-count]'?liveCount:selector==='#homepageLive'?homeSection:host,createElement:()=>makeNode()},
@@ -109,10 +110,11 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
 test('public card opens the match-specific inline player through Cloudflare WHEP and removes LIVE after stop',async()=>{
   const f=fixture(),b=browser(f.handler);
   b.run(`mountPublicVideo({tournament_id:'${id}',event_id:'${id}'})`);await settle();
-  assert.equal(b.slot.children[0].textContent,'XEM LIVE');
+  assert.equal(b.slot.children[0].textContent,'PLAY LIVE');
   assert.equal(b.liveCount.textContent,' • 🔴 1 LIVE');
   assert.equal(b.state.textContent,'🔴 ĐANG ĐẤU');
   b.slot.children[0].onclick();await settle();
+  assert.equal(b.slot.children[0]['aria-label'],'Play LIVE · A01');
   assert.match(b.host.innerHTML,/<video controls autoplay muted playsinline>/);
   assert.equal(b.nodes.h2.textContent,'Video LIVE · A01');
   assert.ok(b.calls.some(call=>call.url.includes('match_id='+id)));
@@ -141,13 +143,13 @@ test('discovery timeout clears the old LIVE button and normal polling recovers',
   let hang=false;
   const f=fixture(),b=browser(f.handler,(url,{signal})=>hang?stalled(signal):undefined);
   b.run(`mountPublicVideo({tournament_id:'${id}',event_id:'${id}'})`);await settle();
-  assert.equal(b.slot.children[0].textContent,'XEM LIVE');
+  assert.equal(b.slot.children[0].textContent,'PLAY LIVE');
   assert.equal(b.liveCount.textContent,' • 🔴 1 LIVE');
   assert.equal(b.state.textContent,'🔴 ĐANG ĐẤU');
   hang=true;const refresh=b.tick(10000);await settle();b.tick(12000);await refresh;
   assert.equal(b.slot.textContent,'Chưa xác định trạng thái video');
   hang=false;await b.tick(10000);
-  assert.equal(b.slot.children[0].textContent,'XEM LIVE');
+  assert.equal(b.slot.children[0].textContent,'PLAY LIVE');
   assert.equal(b.liveCount.textContent,' • 🔴 1 LIVE');
   assert.equal(b.state.textContent,'🔴 ĐANG ĐẤU');
   b.run('stopPublicVideo()');
