@@ -93,7 +93,7 @@ export function bindAthleteRegistration(db,onProfileApproved) {
       const photo=p?.avatar_url?.startsWith('https://')?'<img src="'+esc(p.avatar_url)+'" alt="" referrerpolicy="no-referrer">':'';
       btn.innerHTML='<span class="slot-face">'+(p?esc(p.display_name.trim().split(/\s+/).pop()[0]||''):'+')+photo+'</span>'+
         '<span class="slot-label">'+title+'</span>'+(p?'<strong>'+esc(p.display_name)+'</strong><small>'+esc(p.code)+'</small>'+
-        (score?'<b>'+fmt(value)+'</b>':'<small>Doubles '+fmt(p.doubles)+'<br>Mixed '+fmt(p.mixed)+'</small>')+
+        (score?(score.adjusted?'<small>'+score.sources[i]+'</small>':'')+'<b>'+fmt(value)+'</b>':'<small>Doubles '+fmt(p.doubles)+'<br>Mixed '+fmt(p.mixed)+'</small>')+
         (busy.has(p.ph_id)?'<em>Đã đăng ký · Chọn lại</em>':'<span class="slot-edit">Đổi</span>'):'');
       btn.onkeydown=null;
       btn.removeAttribute('aria-keyshortcuts');
@@ -121,7 +121,7 @@ export function bindAthleteRegistration(db,onProfileApproved) {
       const b=document.createElement('button');
       b.type='button';
       const s=other?scorePair(other,row,rules||{}):null;
-      b.innerHTML=person(row,s?s.b:row.doubles)+'<small>'+(s?
+      b.innerHTML=person(row,s?s.b:row.doubles,s?.adjusted?s.sources[1]:'')+'<small>'+(s?
         [s.type,'Tổng '+fmt(s.total),rules?s.label:''].filter(Boolean).join(' · '):
         'Doubles '+fmt(row.doubles)+' · Mixed '+fmt(row.mixed))+'</small>';
       enablePhoto(b,row);
@@ -296,7 +296,7 @@ export function bindAthleteRegistration(db,onProfileApproved) {
         (state==='waiting'?'<b>Chờ suất #'+Number(entry.position)+'</b>':'')+
         preview(first,partner,r)+(!partner&&entry.format==='doubles'?'<small>Chưa có partner · Chưa tạo đội</small>':'')+
         '<small>'+(entry.contact?esc(entry.contact)+' · ':'')+(entry.paid?'Đã đóng phí':'Chưa đóng phí')+'</small>'+
-        (snap?'<details><summary>Khi duyệt · '+fmt(snap.total)+'</summary>'+esc(snap.name1)+' '+fmt(snap.a)+' + '+esc(snap.name2)+' '+fmt(snap.b)+' · '+esc(snap.type)+' · Trần '+fmt(snap.ceiling)+' · Dung sai '+fmt(snap.allowance)+'</details>':'');
+        (snap?'<details><summary>Khi duyệt · '+fmt(snap.total)+'</summary>'+esc(snap.name1)+' '+fmt(snap.a)+' + '+esc(snap.name2)+' '+fmt(snap.b)+' · '+esc(snap.source1 && snap.source1!==snap.source2 ? snap.source1+' + '+snap.source2 : snap.type)+' · Trần '+fmt(snap.ceiling)+' · Dung sai '+fmt(snap.allowance)+'</details>':'');
       if(active) {
         if(pending&&r.locked)box.insertAdjacentHTML('beforeend','<small>Đã khóa duyệt vì đã có lịch đấu hoặc giải không còn ở trạng thái nháp.</small>');
         if(pending&&!r.locked&&!full(r))button(warning?'Duyệt ngoại lệ':partner?'Duyệt & thêm đội':'Duyệt',()=>{

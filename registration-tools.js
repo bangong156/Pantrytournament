@@ -1,4 +1,4 @@
-import {pairRatingType} from './pair-rating.js';
+import {pairColumns} from './pair-rating.js';
 
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => '&#'+ch.charCodeAt(0)+';');
 export const key = value => String(value ?? '').toLocaleLowerCase('vi').normalize('NFD')
@@ -15,15 +15,16 @@ export const capacity = r => [
 ].join(' · ');
 
 export function scorePair(first,second,rules={}) {
-  const type = pairRatingType(first?.directory_gender,second?.directory_gender);
+  const {type,columns,adjusted}=pairColumns(first,second);
   const milli = n=>Math.round(n*1000);
-  const a = type && first[type], b = type && second[type];
+  const a = type && first[columns[0]], b = type && second[columns[1]];
   const total = a == null || b == null ? null : (milli(a)+milli(b))/1000;
   const diff = total == null || rules.ceiling == null ? null : milli(total)-milli(rules.ceiling);
   const tolerance = type==='mixed' ? rules.mixedAllowance??rules.allowance : rules.allowance;
   const flag = total == null ? 'unknown' : diff == null || diff<=0 ? 'ok' : diff<=milli(tolerance||0) ? 'near' : 'over';
   const label = {unknown:'Thiếu điểm hoặc giới tính',ok:diff==null?'Chưa đặt trần':'Đúng trình',near:'Trong dung sai',over:'Vượt mức cho phép'}[flag];
-  return {a,b,total,flag,type:type==='mixed'?'Mixed':type?'Doubles':'',label:label+(diff>0?' (+'+fmt(diff/1000)+')':'')};
+  const sources=columns.map(c=>c==='mixed'?'Mixed':c?'Doubles':'');
+  return {a,b,total,flag,sources,adjusted,type:adjusted?sources.join(' + '):type==='mixed'?'Mixed':type?'Doubles':'',label:label+(diff>0?' (+'+fmt(diff/1000)+')':'')};
 }
 export function options(rows,first,text,rules,busy) {
   const q=key(text);
@@ -35,16 +36,16 @@ export function options(rows,first,text,rules,busy) {
       : (a.score.flag==='near')-(b.score.flag==='near') || b.score.total-a.score.total)
     .slice(0,q?15:4);
 }
-export function person(row,points) {
+export function person(row,points,source='') {
   const avatar = row.avatar_url?.startsWith('https://') ?
     '<img alt="" loading="lazy" referrerpolicy="no-referrer" src="'+esc(row.avatar_url)+'">' : '<span class="pt-avatar">'+esc(name(row)?.slice(0,1))+'</span>';
-  const meta = [row.code,row.nickname,({male:'Nam',female:'Nữ'})[row.directory_gender]].filter(Boolean).join(' · ');
+  const meta = [source,row.code,row.nickname,({male:'Nam',female:'Nữ'})[row.directory_gender]].filter(Boolean).join(' · ');
   return '<div class="pt-person">'+avatar+'<span>'+esc(name(row))+'<small>'+esc(meta)+'</small></span><b>'+fmt(points)+'</b></div>';
 }
 export function preview(first,partner,rules) {
   if(!partner)return person(first,null);
   const s=scorePair(first,partner,rules);
-  return person(first,s.a)+person(partner,s.b)+'<div class="pt-tag '+s.flag+'"><b>'+s.type+' · Tổng '+fmt(s.total)+'</b> '+s.label+'</div>';
+  return person(first,s.a,s.adjusted?s.sources[0]:'')+person(partner,s.b,s.adjusted?s.sources[1]:'')+'<div class="pt-tag '+s.flag+'"><b>'+s.type+' · Tổng '+fmt(s.total)+'</b> '+s.label+'</div>';
 }
 export function picker(container,rows,first,rules,busy,change) {
   const input=container.querySelector('input'), result=container.querySelector('[data-options]');
@@ -58,7 +59,7 @@ export function picker(container,rows,first,rules,busy,change) {
     for(const {row,score:s} of choices) {
       const btn=document.createElement('button');
       btn.type='button';
-      btn.innerHTML=person(row,s.b)+'<small class="pt-tag '+s.flag+'">'+s.type+' · Tổng '+fmt(s.total)+' · '+s.label+'</small>';
+      btn.innerHTML=person(row,s.b,s.adjusted?s.sources[1]:'')+'<small class="pt-tag '+s.flag+'">'+s.type+' · Tổng '+fmt(s.total)+' · '+s.label+'</small>';
       btn.onclick=()=>{
         input.hidden=result.hidden=hint.hidden=true;
         chosen.hidden=false;

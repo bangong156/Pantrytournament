@@ -6,7 +6,7 @@ import './registration.css';
 import './mlp-draw.css';
 import {openMlpDraw} from './mlp-draw.js';
 import {mountLimits} from './registration-tools.js';
-import { pairRatingType } from './pair-rating.js';
+import { pairColumns } from './pair-rating.js';
 import { knockoutPodium, downloadAwardsPoster } from './awards-podium.js'
 import { loginEmail } from './account-login.js';
 import { rankGroupRows } from './group-ranking.js'
@@ -334,13 +334,13 @@ async function loadTeamProfiles(eventId){
  return portraits;
 }
 
-function rosterMembers(names,profiles,ratings,labels=names.map(esc)){
+function rosterMembers(names,profiles,ratings,labels=names.map(esc),sources=null){
  return `<div class="roster-members">${names.map((name,index)=>{
   const entry=profiles[index];
   const initials=name.trim().split(/\s+/).slice(-2).map(word=>word[0]).join('').toLocaleUpperCase('vi');
   const photo=entry?.avatar_url?.startsWith('https://')
    ? `<img src="${esc(entry.avatar_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:'';
-  return `<span class="roster-member"><span class="roster-portrait" aria-hidden="true">${esc(initials)}${photo}</span><span>${labels[index]}</span><span class="roster-rating">${rosterPoints(ratings[index])}</span></span>`;
+  return `<span class="roster-member"><span class="roster-portrait" aria-hidden="true">${esc(initials)}${photo}</span><span>${labels[index]}</span><span class="roster-rating">${sources?(sources[index]==='mixed'?'Mixed ':'Doubles '):''}${rosterPoints(ratings[index])}</span></span>`;
  }).join('')}</div>`;
 }
 
@@ -371,18 +371,18 @@ function rosterCard({team,index,format,names,portraits,labels,controls='',roster
  const name=team.name?.trim()||names.join(' - ');
  const showName=name&&(format==='mlp'?!number:!names.length||name.replace(/\s+[-–—/]\s+/g,' - ')!==names.join(' - '));
  const profiles=names.map((name,i)=>portraits?.[i]?.player_name===name?portraits[i]:null);
- const ratingType=format==='mlp'?mlpRatingType(eventName,tournamentName)
-  :profiles.length===2?pairRatingType(profiles[0]?.directory_gender,profiles[1]?.directory_gender):null;
- const ratings=profiles.map(profile=>{
-  const value=ratingType?profile?.[ratingType]:null;
+ const pair=format!=='mlp'&&profiles.length===2?pairColumns(...profiles):null;
+ const ratingType=format==='mlp'?mlpRatingType(eventName,tournamentName):pair?.type;
+ const ratings=profiles.map((profile,i)=>{
+  const value=ratingType?profile?.[pair?.columns[i]??ratingType]:null;
   return value!=null&&value!==''&&Number.isFinite(Number(value))?Math.round(Number(value)*1000):null;
  });
  const total=ratings.length>=2&&ratings.every(value=>value!=null)?ratings.reduce((a,b)=>a+b,0):null;
- const content=names.length?rosterMembers(names,profiles,ratings,labels):rosterError?'':'<p class="roster-empty">Chưa có VĐV.</p>';
+ const content=names.length?rosterMembers(names,profiles,ratings,labels,pair?.adjusted?pair.columns:null):rosterError?'':'<p class="roster-empty">Chưa có VĐV.</p>';
  return `<article class="roster-card">
   <div class="roster-band">
    <span class="roster-sequence">${kind}${number?` <b>${number}</b>`:''}</span>
-   <span class="roster-total">Tổng ${ratingType==='mixed'?'Mixed':ratingType==='doubles'?'Doubles':'điểm'} <b>${rosterPoints(total)}</b></span>
+   <span class="roster-total">Tổng ${pair?.adjusted?'điểm':ratingType==='mixed'?'Mixed':ratingType==='doubles'?'Doubles':'điểm'} <b>${rosterPoints(total)}</b></span>
    ${controls?'':`<button type="button" class="roster-open" data-public-team="${esc(team.id)}" aria-label="Xem ${format==='mlp'?esc(name):`cặp ${number} · ${esc(name)}`}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>`}
   </div>
   ${showName?`<div class="roster-title">${esc(name)}</div>`:''}
