@@ -1,3 +1,4 @@
+import {teamURL} from './public-links.js'
 import './registration.css';
 import {duplicate,fmt} from './registration-tools.js';
 import './athlete-workspace.css';
@@ -204,7 +205,7 @@ async function showInbox(offset=0,hidden=false){
  if(offset && !data.length)return showInbox(offset-20,hidden);
  root.innerHTML='<h3>'+(hidden?'Khiếu nại đã ẩn':'Khiếu nại điểm')+'</h3>'+
   '<button type="button" class="secondary">'+(hidden?'Quay lại khiếu nại':'Xem khiếu nại đã ẩn')+'</button>'+(data.slice(0,20).map(a=>
-  '<article class="pt-review"><b>'+esc(a.athlete_name)+' · '+esc(a.code)+'</b><small>Doubles '+fmt(a.doubles)+' · Mixed '+fmt(a.mixed)+' · '+esc(new Date(a.created_at).toLocaleString('vi-VN'))+'</small><p>Người gửi · '+esc(a.reporter)+' · '+esc(a.phone)+'</p><div class="appeal-reason">'+esc(a.reason)+'</div></article>'
+  '<article class="pt-review"><b>'+(a.pair_id?'Khiếu nại cặp · ':'')+esc(a.athlete_name)+' · '+esc(a.code)+'</b><small>'+(a.pair_id?'':'Doubles '+fmt(a.doubles)+' · Mixed '+fmt(a.mixed)+' · ')+esc(new Date(a.created_at).toLocaleString('vi-VN'))+'</small><p>Người gửi · '+esc(a.reporter)+' · '+esc(a.phone)+'</p><div class="appeal-reason">'+esc(a.reason)+'</div></article>'
  ).join('')||'<p>Chưa có khiếu nại.</p>');
  root.querySelector('button').onclick=()=>showInbox(0,!hidden);
  root.querySelectorAll('article').forEach((card,index)=>{
@@ -229,6 +230,10 @@ async function showInbox(offset=0,hidden=false){
   process.onclick=()=>run(async()=>{
    if(await phDirectory.openForAppeal(appeal,current)===false)status.textContent='Hồ sơ này không còn trên bảng điểm.';
   });
+  if(appeal.pair_id){
+   process.textContent='Xem cặp trong giải';
+   process.onclick=()=>window.open(teamURL(appeal.tournament_id,appeal.event_id,appeal.pair_id),'_blank','noopener');
+  }
   toggle.onclick=()=>run(async()=>{
    const {error}=await db.rpc('pantry_set_rating_hidden',{p_id:appeal.id,p_hidden:!hidden});
    if(error)throw error;

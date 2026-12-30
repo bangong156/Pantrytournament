@@ -1,3 +1,4 @@
+import {bindPairAppeals} from './pair-appeal.js'
 import {mountDreamOrder} from './dream-order.js'
 import './mlp-standing.css'
 import {mountPosters} from './guest-posters.js'
@@ -260,7 +261,7 @@ async function publicTournament(tid,tab='matches',eventId=null,detail=null,recen
   fixtures,content:publicHubContent(tab,context),summary:summaryText(context.teams,context.groups,context.matches,t.format),
   state:!teamsError&&!matchesError?eventState(context.matches):'',problem:teamsError||groupsError||matchesError||linkError});
  bindCup(previous,same?oldCup.querySelector('[data-round][aria-pressed=true]')?.dataset.round:null);
- if(tab==='teams')bindPortraitFallbacks(app);
+ if(tab==='teams'){bindPortraitFallbacks(app);bindPairAppeals(app,supabase,context,db.event.id)}
  bindAwardExports(app,t.name,activeEvent.name,awardSections);
 
 
@@ -387,6 +388,7 @@ function rosterCard({team,index,format,names,portraits,labels,controls='',roster
   ${showName?`<div class="roster-title">${esc(name)}</div>`:''}
   ${poster?`<img class="roster-poster" src="${esc(poster)}" alt="Poster ${esc(name)}" loading="lazy">`:''}
   ${content}
+  ${!controls&&format==='doubles'?`<button type="button" class="pair-report" data-appeal-pair="${esc(team.id)}">Kiện Cặp Này</button>`:''}
   ${controls}
  </article>`;
 }

@@ -1,0 +1,16 @@
+.guest-cup .roster-card .pair-report {
+ position:relative;z-index:2;margin:auto 14px 14px;padding:10px 16px;
+ min-height:44px;background:#fff8ef;border:1px solid #e4caba;color:#893d25;
+ border-radius:13px;font-size:14px;font-weight:750;text-transform:none;
+}
+.pair-appeal {box-sizing:border-box;width:min(460px,94vw);max-height:90dvh;overflow:auto;margin:auto;padding:20px;background:#fffef6;color:#26371f;border:1px solid #ced8bf;border-radius:22px}
+.pair-appeal::backdrop {background:#132110a8}
+.pair-appeal .pair-heading {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pair-appeal h2 {font-size:22px;margin:0}
+.pair-appeal .pair-target {margin:16px 0;background:#eef2e4;border-radius:14px;padding:14px;overflow-wrap:anywhere;line-height:1.5}
+.pair-appeal form:not([hidden]),.pair-appeal label {display:grid;gap:12px}
+.pair-appeal form[hidden],.pair-appeal p:empty {display:none}
+.pair-appeal label {gap:5px;font-weight:650;font-size:14px}
+.pair-appeal input,.pair-appeal textarea {font:inherit;font-weight:400;font-size:16px;width:100%;min-width:0;padding:11px;border:1px solid #c7cfbd;background:white;color:#23301c;border-radius:10px}
+.pair-appeal small {line-height:1.45;color:#546348}
+.pair-appeal [role=status] {font-weight:650;margin-bottom:0}
