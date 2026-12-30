@@ -251,7 +251,7 @@ export function bindAthleteRegistration(db,onProfileApproved) {
     const pending=['pending','waiting'].includes(state);
     const active=pending||state==='approved';
     const first=people.get(entry.first_id)??{ph_id:entry.first_id,display_name:entry.name||'Hồ sơ cũ'};
-    const partner=entry.partner_id && (people.get(entry.partner_id)??{display_name:entry.partner_name||'Hồ sơ cũ'});
+    const partner=entry.partner_id && (people.get(entry.partner_id)??{ph_id:entry.partner_id,display_name:entry.partner_name||'Hồ sơ cũ'});
     const s=scorePair(first,partner,entry.rules);
     const warning=partner&&['over','unknown'].includes(s.flag);
     const actions=document.createElement('div');
@@ -264,7 +264,7 @@ export function bindAthleteRegistration(db,onProfileApproved) {
       feedback.textContent='Đang lưu…';
       try{
         if(action==='reject')await call(db,'pantry_admin_review_registration',{p_kind:profile?'profile':'event',p_id:entry.id,p_approve:false});
-        else await call(db,'pantry_review_action',{p_id:entry.id,p_action:action,p_data:{previous:entry.partner_id,...data}});
+        else await call(db,'pantry_review_action',{p_id:entry.id,p_action:action,p_data:{previous:entry.partner_id,previous_first:entry.first_id,...data}});
         if(action==='profile')void onProfileApproved();
         await loadReview();
         message.textContent=({swap:'Đã đổi partner.',fee:'Đã cập nhật lệ phí.',reject:'Đã từ chối.',profile:'Đã duyệt hồ sơ.',approve:partner&&entry.format==='doubles'?'Đã duyệt và đưa cặp vào danh sách đội.':'Đã duyệt đơn.'})[action];
@@ -313,16 +313,47 @@ export function bindAthleteRegistration(db,onProfileApproved) {
             try{
               const info=await call(db,'pantry_registration_info',{p_event:entry.event_id});
               panel.hidden=false;
-              panel.innerHTML='<input aria-label="Tìm partner mới" placeholder="Tên, biệt danh hoặc PT-…"><small></small><div class="pt-options" data-options></div><div data-chosen></div><button type="button">Xác nhận partner</button>';
-              const save=panel.lastElementChild;
-              picker(panel,[...people.values()],first,info.rules,new Set(info.busy),row=>{
-                save.disabled=!row;
-                save.onclick=()=>{
-                  const check=scorePair(first,row,info.rules);
-                  if(confirm('Ghép với '+row.display_name+' · '+check.label+'?'))void submit('swap',{partner:row.ph_id});
-                };
-              });
-              panel.querySelector('input').focus();
+              panel.replaceChildren();
+              const choices=document.createElement('div'),searchBox=document.createElement('div');
+              const busy=new Set([...info.busy,entry.first_id,entry.partner_id]);
+              const label=row=>[row.custom_display_name??row.display_name,row.code].filter(Boolean).join(' · ');
+              function replace(slot){
+                const kept=slot===1?partner:first,removed=slot===1?first:partner;
+                for(const b of choices.children){
+                  const selected=Number(b.dataset.slot)===slot;
+                  b.className=selected?'':'secondary';
+                  b.setAttribute('aria-pressed',String(selected));
+                }
+                searchBox.innerHTML='<p>Giữ lại <b>'+esc(label(kept))+'</b></p>'+
+                  '<input aria-label="Tìm partner mới" placeholder="Tên, biệt danh hoặc PT-…"><small></small><div class="pt-options" data-options></div><div data-chosen></div><button type="button">Xác nhận '+(removed?'thay VĐV':'ghép partner')+'</button>';
+                const save=searchBox.lastElementChild;
+                picker(searchBox,[...people.values()],kept,info.rules,busy,row=>{
+                  save.disabled=!row;
+                  save.onclick=()=>{
+                    const check=scorePair(kept,row,info.rules);
+                    const question=removed?'Thay '+label(removed)+' bằng '+label(row)+'?':'Ghép với '+label(row)+'?';
+                    if(confirm([question,'Giữ lại '+label(kept),check.type+' · Tổng '+fmt(check.total)+' · '+check.label].join('\n')))
+                      void submit('swap',{partner:row.ph_id,slot});
+                  };
+                });
+                searchBox.querySelector('input').focus();
+              }
+              if(partner){
+                const title=document.createElement('b');
+                title.textContent='Chọn VĐV cần thay';
+                choices.className='tabs';
+                for(const [index,row] of [first,partner].entries()){
+                  const b=document.createElement('button');
+                  b.type='button';b.className='secondary';b.dataset.slot=index+1;
+                  b.textContent='Thay '+label(row);
+                  b.onclick=()=>replace(index+1);
+                  choices.append(b);
+                }
+                panel.append(title,choices,searchBox);
+              }else{
+                panel.append(searchBox);
+                replace(2);
+              }
             }catch(e){feedback.textContent=e.message}
             finally{swap.disabled=false}
           });
