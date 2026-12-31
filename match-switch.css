@@ -1,0 +1,15 @@
+.match-panels > .match-group[hidden]{display:none!important}
+.match-panels > .match-switch{
+  display:flex;flex-wrap:wrap;gap:8px;position:sticky;top:0;z-index:6;
+  background:var(--bg,#f1f0e7);padding:8px 0 12px;
+}
+.match-panels .match-switch button{
+  flex:0 0 auto;min-height:44px;padding:8px 18px;border-radius:24px;
+  background:white;color:#354529;border:1px solid #d2d8c9;font-size:15px;font-weight:750;
+}
+.match-panels .match-switch button[aria-pressed=true]{background:#374829;color:white;border-color:#374829}
+.match-panels .match-switch button:focus-visible{outline:3px solid #94ae67;outline-offset:2px}
+@media(max-width:600px){
+  .match-panels > .match-switch{gap:6px}
+  .match-panels .match-switch button{flex:0 0 calc(25% - 4.5px);padding:6px 2px;font-size:13px}
+}
