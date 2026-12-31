@@ -347,7 +347,8 @@ function routeRecord(){
   },{once:true});
  }else if(location.hash.startsWith('#player/'))void showRecord(location.hash.slice(8));
  else if(location.hash.startsWith('#review/')){
-   $('registrationReviewFilter').value='approved';
+   history.replaceState(null,'',location.pathname+'#list');
+   alert('Đơn thi đấu đã chuyển sang Quản lý giải → Đơn đăng ký.');
    $('adminAthleteToggle').click();
  }else if(!location.hash||location.hash==='#list')tab('ph');
  else if(location.hash==='#register')tab('register');

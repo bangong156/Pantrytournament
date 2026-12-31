@@ -110,3 +110,12 @@
   15% {opacity:1;transform:scale(1.15) rotate(0)}
   25% {opacity:.75;transform:scale(.8) rotate(15deg)}
 }
+.event-review .review-tools {display:flex;align-items:end;flex-wrap:wrap;gap:10px}
+.event-review .review-tools label {flex:1 1 180px;min-width:0}
+.event-review .review-tools :is(input,select) {display:block;width:100%;margin-top:5px;font-size:16px}
+.event-review .tabs {display:flex;flex-wrap:wrap;gap:8px}
+.event-review .pt-review {min-width:0}
+.event-review .pt-review .pt-person>span:nth-child(2) {min-width:0;flex:1}
+.event-review #eventReviewList {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;align-items:start}
+.event-review #eventReviewList article {margin:0}
+.event-review #registrationReviewMessage {color:#435536;font-weight:650}

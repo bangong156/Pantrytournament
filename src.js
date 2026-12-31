@@ -811,7 +811,8 @@ function competitionEventModal(t,event=null){
  };
 }
 
-async function workspace(id,tab='overview',eventId=null){
+async function workspace(id,tab='overview',eventId=null,focusTeam=null){
+  if(tab==='requests'&&profile?.role!=='admin')return;
   if(['checkin','control','cameras'].includes(tab)&&!canOperate(id))return;
   stopLive();const epoch=++renderEpoch;
   if(isOrganizer()){
@@ -828,10 +829,15 @@ async function workspace(id,tab='overview',eventId=null){
   const tournament=t;t={...t,format:activeEvent.format,status:activeEvent.status,expected_team_count:activeEvent.expected_team_count};currentTournament=t;
   const {data:teams}=await db.from('teams').select('*').eq('tournament_id',id).order('registration_order');
   if(epoch!==renderEpoch)return;
-  app.innerHTML=`<header class="workspace-header"><div><button class="ghost" id="back">← Dashboard</button>${pantryLogoMarkup('pantry-logo-small')}<b>${esc(t.name)} → ${esc(activeEvent.name)}</b></div><div>${t.format==='mlp'?'MLP':'ĐÁNH ĐÔI'} · ${esc(t.start_date)}</div></header><main class="wrap ${tab==='matches'?'match-control-page':''}">${competitionEventCards(tournament)}<div class="workspace"><aside>${navButton('overview','Tổng quan',tab)}${navButton('info','Thông tin giải',tab)}${navButton('teams','VĐV / Đội',tab)}${activeEvent.consolation_of?'':navButton('groups','Chia bảng',tab)}${canOperate(id)?navButton('checkin','CHECK-IN',tab)+navButton('control','ĐIỀU HÀNH',tab)+navButton('cameras','Camera LIVE',tab):''}${navButton('matches','Trận đấu',tab)}${navButton('standings','BXH',tab)}${navButton('referees','Trọng tài',tab)}${navButton('knockout','Knockout',tab)}${navButton('awards','🏆 Vinh danh',tab)}</aside><section id="workcontent"></section></div></main><div id="modal"></div>`;
+  app.innerHTML=`<header class="workspace-header"><div><button class="ghost" id="back">← Dashboard</button>${pantryLogoMarkup('pantry-logo-small')}<b>${esc(t.name)} → ${esc(activeEvent.name)}</b></div><div>${t.format==='mlp'?'MLP':'ĐÁNH ĐÔI'} · ${esc(t.start_date)}</div></header><main class="wrap ${tab==='matches'?'match-control-page':''}">${competitionEventCards(tournament)}<div class="workspace"><aside>${navButton('overview','Tổng quan',tab)}${navButton('info','Thông tin giải',tab)}${profile?.role==='admin'?navButton('requests','Đơn đăng ký',tab):''}${navButton('teams','VĐV / Đội',tab)}${activeEvent.consolation_of?'':navButton('groups','Chia bảng',tab)}${canOperate(id)?navButton('checkin','CHECK-IN',tab)+navButton('control','ĐIỀU HÀNH',tab)+navButton('cameras','Camera LIVE',tab):''}${navButton('matches','Trận đấu',tab)}${navButton('standings','BXH',tab)}${navButton('referees','Trọng tài',tab)}${navButton('knockout','Knockout',tab)}${navButton('awards','🏆 Vinh danh',tab)}</aside><section id="workcontent"></section></div></main><div id="modal"></div>`;
   document.querySelector('#back').onclick=dashboard;
   bindCompetitionEvents(tournament,tab);
   document.querySelectorAll('aside button[data-tab]').forEach(b=>b.onclick=()=>workspace(id,b.dataset.tab));
+  if(tab==='requests'){
+    const {mountEventReview}=await import('./athlete-registration.js');
+    if(epoch===renderEpoch)await mountEventReview(document.querySelector('#workcontent'),supabase,{...activeEvent},focusTeam);
+    return;
+  }
   if(tab==='cameras'){
     const {mountCameras}=await import('./live-control.js');
     if(epoch===renderEpoch&&canOperate(id))mountCameras({host:document.querySelector('#workcontent'),client:supabase,tournament,event:{...activeEvent},isCurrent:()=>epoch===renderEpoch&&canOperate(id)});
@@ -1187,7 +1193,7 @@ async function renderTeams(t,teams){
    ${canOperate(t.id)?`<label class="ops-fee-toggle"><input type="checkbox" data-roster-fee="${esc(team.id)}" aria-label="Đã đóng lệ phí: ${esc(team.name)}" ${team.fee_paid?'checked':''}> Đã đóng lệ phí</label>`:''}
    <div class="roster-tools">
     <button class="secondary uploadteam" data-team="${team.id}">Poster</button>
-    ${portraits.has(team.id) ? (profile?.role==='admin'?`<a class="pt-swap" href="/athletes.html#review/${team.id}">Đổi partner</a>`:'') : `<button class="secondary editteam" data-team="${team.id}">Sửa đội</button>`}
+    ${portraits.has(team.id) ? (profile?.role==='admin'?`<button type="button" class="secondary pt-swap" data-change-pair="${team.id}">Đổi partner</button>`:'') : `<button class="secondary editteam" data-team="${team.id}">Sửa đội</button>`}
     <button class="secondary flagbtn" data-team="${team.id}">Ghi chú</button>
     <button class="danger delteam" data-id="${team.id}">Xóa</button>
    </div>
@@ -1195,6 +1201,7 @@ async function renderTeams(t,teams){
   return rosterCard({team,index:i,format:t.format,eventName:activeEvent.name,tournamentName:t.name,names,portraits:portraits.get(team.id),labels,controls});
  }).join('')||'<p>Chưa có đội.</p>'}</div></div>`;
  bindPortraitFallbacks(document.querySelector('#workcontent'));
+ document.querySelectorAll('[data-change-pair]').forEach(b=>b.onclick=()=>workspace(t.id,'requests',db.event.id,b.dataset.changePair));
  if(profile?.role==='admin'&&!activeEvent.consolation_of)void mountLimits(document.querySelector('#workcontent'),supabase,db.event.id);
  bindRosterFees(db,t.id,teams,epoch);document.querySelector('#blindDraw')?.addEventListener('click',()=>mlpDraw?openMlpDraw({
   modal:document.querySelector('#modal'),db,client:supabase,teams,players:players||[],shuffle:shuffled,groupName,esc,

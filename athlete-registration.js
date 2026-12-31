@@ -243,7 +243,63 @@ export function bindAthleteRegistration(db,onProfileApproved) {
     update();
   };
 
+  const loadReview=bindReview(document.getElementById('adminReviewPanel'),db,onProfileApproved);
+  return {open,loadReview};
+}
+
+export function mountEventReview(root,db,event,focusTeam){
+  root.innerHTML=`<section class="panel event-review">
+    <div class="page-kicker">ĐƠN ĐĂNG KÝ THI ĐẤU</div><h2>${esc(event.name)}</h2>
+    <div class="review-tools">
+    <label>Trạng thái<select id="registrationReviewFilter">
+      <option value="pending">Chờ duyệt</option><option value="waiting">Chờ suất</option>
+      <option value="approved">Đã duyệt</option><option value="rejected">Đã từ chối</option>
+      <option value="withdrawn">Đã rút đội</option>
+    </select></label>
+    <label>Tìm VĐV<input type="search" placeholder="Tên, biệt danh hoặc mã PT"></label>
+    <button id="refreshRegistrationReview" type="button" class="secondary">Làm mới</button></div>
+    <p id="registrationReviewMessage" role="status"></p><div id="eventReviewList"></div></section>`;
+  return bindReview(root,db,null,event.id,focusTeam)();
+}
+
+function bindReview(root,db,onProfileApproved,eventId=null,focus=null){
+  const get=id=>root.querySelector('#'+id);
   const filter=get('registrationReviewFilter'),message=get('registrationReviewMessage');
+  const list=get(eventId?'eventReviewList':'profileReviewList');
+  const search=root.querySelector('input[type=search]');
+  if(focus)filter.value='approved';
+  const labels=new Map([...filter.options].map(o=>[o.value,o.textContent]));
+  let board,people;
+  function drawEntries(){
+    if(!board)return;
+    const state=filter.value,q=key(search.value);
+    const buckets=board.map(e=>e.review_state==='pending'&&full(e.rules)?'waiting':e.review_state);
+    for(const option of filter.options){
+      const count=buckets.filter(v=>v===option.value).length;
+      option.textContent=labels.get(option.value)+' ('+count+')';
+    }
+    list.replaceChildren();
+    let target;
+    board.forEach((entry,i)=>{
+      if(buckets[i]!==state)return;
+      if(q&&![entry.first_id,entry.partner_id].some(id=>people.has(id)&&matches(people.get(id),q))&&
+        !key([entry.name,entry.partner_name].join(' ')).includes(q))return;
+      const card=reviewCard(entry,null,people,state);
+      list.append(card);
+      if(focus&&entry.roster_team_id===focus)target=card;
+    });
+    message.textContent=list.childElementCount+' đơn · '+labels.get(state);
+    if(!list.childElementCount)list.textContent=q?'Không tìm thấy VĐV trong danh sách này.':'Không có đơn ở trạng thái này.';
+    if(focus){
+      focus=null;
+      if(target){
+        target.scrollIntoView({block:'center'});
+        const swap=target.querySelector('[data-swap]');
+        if(swap)swap.click();
+        else message.textContent='Đơn này đã khóa đổi partner.';
+      }else message.textContent='Đội này chưa có đơn được duyệt.';
+    }
+  }
   let reviewing=0;
   function reviewCard(entry,profile,people,state) {
     const box=document.createElement('article');
@@ -259,14 +315,16 @@ export function bindAthleteRegistration(db,onProfileApproved) {
     const feedback=document.createElement('div');
     feedback.setAttribute('role','status');
     async function submit(action,data={}) {
-      if(box.inert)return;
+      if(box.inert||!box.isConnected)return;
       box.inert=true;
       feedback.textContent='Đang lưu…';
       try{
         if(action==='reject')await call(db,'pantry_admin_review_registration',{p_kind:profile?'profile':'event',p_id:entry.id,p_approve:false});
         else await call(db,'pantry_review_action',{p_id:entry.id,p_action:action,p_data:{previous:entry.partner_id,previous_first:entry.first_id,...data}});
         if(action==='profile')void onProfileApproved();
+        if(!root.isConnected)return;
         await loadReview();
+        if(!people||(!board&&eventId))return;
         message.textContent=({swap:'Đã đổi partner.',fee:'Đã cập nhật lệ phí.',reject:'Đã từ chối.',profile:'Đã duyệt hồ sơ.',approve:partner&&entry.format==='doubles'?'Đã duyệt và đưa cặp vào danh sách đội.':'Đã duyệt đơn.'})[action];
       }catch(e){feedback.textContent=e.message;box.inert=false}
     }
@@ -368,38 +426,28 @@ export function bindAthleteRegistration(db,onProfileApproved) {
 
   async function loadReview(){
     const turn=++reviewing,state=filter.value;
-    const profiles=get('profileReviewList'),entries=get('eventReviewList');
-    profiles.replaceChildren();entries.replaceChildren();
-    message.textContent='Đang tải đơn…';
+    board=null;
+    list.replaceChildren();
+    message.textContent=eventId?'Đang tải đơn…':'Đang tải hồ sơ…';
     try{
-      const [data,rows]=await Promise.all([call(db,'pantry_review_board',{p_state:state==='waiting'?'pending':state}),catalog(db)]);
-      if(turn!==reviewing)return;
-      const people=new Map(rows.map(r=>[r.ph_id,r]));
-      if(state!=='waiting')for(const p of data.profiles)profiles.append(reviewCard(p,p.submitted_profile,people,state));
-      if(['pending','waiting'].includes(state)){
-        const waiting=data.events.filter(e=>full(e.rules)).length;
-        filter.querySelector('[value=waiting]').textContent='Danh sách chờ ('+waiting+')';
-        filter.querySelector('[value=pending]').textContent='Chờ duyệt ('+(data.events.length-waiting+data.profiles.length)+')';
-      }
-      const focus=location.hash.startsWith('#review/')?location.hash.slice(8):null;
-      let target;
-      for(const entry of data.events){
-        if(['pending','waiting'].includes(state)&&full(entry.rules)!==(state==='waiting'))continue;
-        const card=reviewCard(entry,null,people,state);
-        entries.append(card);
-        if(entry.roster_team_id===focus&&focus)target=card;
-      }
-      message.textContent=profiles.childElementCount+' hồ sơ · '+entries.childElementCount+' đơn thi đấu';
-      if(!profiles.childElementCount)profiles.textContent='Không có hồ sơ.';
-      if(!entries.childElementCount)entries.textContent='Không có đơn thi đấu.';
-      if(focus){
-        history.replaceState(null,'',location.pathname+location.search);
-        if(target){target.scrollIntoView({block:'center'});target.querySelector('[data-swap]')?.click()}
-        else message.textContent='Đội này chưa có đơn được duyệt.';
+      const [data,rows]=await Promise.all([
+        call(db,'pantry_scoped_review',{p_state:state,p_event:eventId}),catalog(db)
+      ]);
+      if(turn!==reviewing||!root.isConnected)return;
+      people=new Map(rows.map(r=>[r.ph_id,r]));
+      if(eventId){
+        board=data.events.filter(e=>e.event_id===eventId);
+        drawEntries();
+      }else{
+        for(const p of data.profiles)list.append(reviewCard(p,p.submitted_profile,people,state));
+        filter.selectedOptions[0].textContent=labels.get(state)+' ('+data.profiles.length+')';
+        message.textContent=data.profiles.length+' hồ sơ · '+labels.get(state);
+        if(!data.profiles.length)list.textContent='Không có hồ sơ ở trạng thái này.';
       }
     }catch(e){if(turn===reviewing)message.textContent=e.message}
   }
-  filter.onchange=loadReview;
+  if(eventId)search.oninput=drawEntries;
+  filter.onchange=()=>eventId&&board?drawEntries():loadReview();
   get('refreshRegistrationReview').onclick=loadReview;
-  return {open,loadReview};
+  return loadReview;
 }
