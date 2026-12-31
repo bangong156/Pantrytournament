@@ -1,0 +1,23 @@
+.competition-events.event-switch {
+ --moss:#384b29;--ink:#18231e;--line:#dfe5e1;
+ display:flex;gap:10px;align-items:center;position:relative;z-index:12;
+}
+.event-switch .gc-picker {margin:0;flex:1;min-width:0}
+.event-switch .gc-picker button {padding:12px 14px;line-height:1.4;text-transform:none;letter-spacing:normal}
+.event-switch .gc-picker button small {color:#60705c;margin-top:2px}
+.event-switch .gc-picker button strong {font-size:19px;color:#384b29}
+.event-switch .event-tools summary {
+ display:grid;place-items:center;cursor:pointer;list-style:none;
+ width:48px;height:48px;border:1px solid #ced6c6;border-radius:50%;background:white;color:#384b29;
+}
+.event-tools summary::-webkit-details-marker {display:none}
+.event-tools[open] summary {background:#e1ead8}
+.event-tools>div {
+ position:absolute;right:0;top:calc(100% + 10px);padding:7px;width:min(100%,310px);
+ background:white;border:1px solid #dfe5e1;border-radius:17px;box-shadow:0 14px 25px #192d2326;
+ max-height:48dvh;overflow:auto;z-index:10;
+}
+.event-tools>div strong {display:block;font-size:13px;overflow-wrap:anywhere;color:#536548;border-top:1px solid #e2e7de;margin-top:6px;padding:12px 12px 4px}
+.event-switch .event-tools button {display:block;background:white;color:#26361c;text-align:left;width:100%;border:0;padding:12px;text-transform:none}
+.event-switch .event-tools button:hover {background:#eef5f1}
+.event-switch .event-tools button[data-delete-event] {color:#a23225}

@@ -1,3 +1,4 @@
+import './admin-event-picker.css';
 import {bindPairAppeals} from './pair-appeal.js'
 import {mountDreamOrder} from './dream-order.js'
 import './mlp-standing.css'
@@ -780,14 +781,48 @@ async function loadCompetitionEvents(tournament,requestedId,epoch,result){
 
 
 
-function competitionEventCards(t){
- const canManage=canOperate(t.id);
- return `<section class="competition-events"><div class="toolbar"><div><h2>NỘI DUNG GIẢI</h2><p>${esc(displayEventDate(t.start_date))}${t.start_time?' • '+esc(t.start_time.slice(0,5)):''}</p></div>${canManage?'<button id="addCompetitionEvent">＋ Thêm nội dung</button>':''}</div><div class="competition-grid">${tournamentEvents.map(e=>`<article class="panel competition-card ${e.id===activeEvent.id?'competition-active':''}"><h3>${esc(e.name)}</h3><p>${e.start_time?esc(e.start_time.slice(0,5)):'Chưa có giờ dự kiến'} · ${eventFormat(e)}</p>${e.expected_team_count?`<p>${e.expected_team_count} ${e.format==='mlp'?'đội':'cặp'} dự kiến</p>`:''}<button data-open-event="${e.id}" class="${e.id===activeEvent.id?'':'secondary'}">${e.id===activeEvent.id?'Đang quản lý':'→ Quản lý nội dung'}</button>${canManage?`<div class="actions"><button class="ghost" data-edit-event="${e.id}">Sửa nội dung</button><button class="danger" data-delete-event="${e.id}" ${tournamentEvents.length===1?'disabled':''}>Xóa nội dung</button></div>`:''}</article>`).join('')}</div><p class="event-context">${esc(t.name)} → <strong>${esc(activeEvent.name)}</strong></p></section>`;
+function competitionEventPicker(t){
+ const current=activeEvent;
+ const title=e=>esc(e.name)+(e.start_time?' · '+esc(e.start_time.slice(0,5)):'');
+ const options=tournamentEvents.map(e=>{
+  const selected=e.id===current.id;
+  const size=e.expected_team_count?' · '+Number(e.expected_team_count)+(e.format==='mlp'?' đội':' cặp')+' dự kiến':'';
+  return `<button type="button" data-open-event="${esc(e.id)}" aria-pressed="${selected}"><span>${title(e)}<small>${esc(eventFormat(e))}${size}</small></span>${selected?'<strong aria-hidden="true">✓</strong>':''}</button>`;
+ }).join('');
+ return `<section class="competition-events event-switch" aria-label="Quản lý nội dung">
+  <details class="gc-picker"><summary><span><small>Nội dung thi đấu</small>${title(current)}</span><i aria-hidden="true"></i></summary><div>${options}</div></details>
+  ${canOperate(t.id)?`<details class="event-tools">
+   <summary aria-label="Tùy chọn nội dung" title="Tùy chọn nội dung">•••</summary>
+   <div><button type="button" id="addCompetitionEvent">＋ Thêm nội dung</button>
+   <strong>${title(current)}</strong>
+   <button type="button" data-edit-event="${esc(current.id)}">Sửa nội dung</button>
+   <button type="button" data-delete-event="${esc(current.id)}" ${tournamentEvents.length===1?'disabled':''}>Xóa nội dung</button></div>
+  </details>`:''}
+ </section>`;
 }
+function closeOutsideEventMenu(e){
+ document.querySelectorAll('.event-switch details[open]').forEach(menu=>{
+   if(!menu.contains(e.target))menu.open=false;
+ });
+}
+document.addEventListener('pointerdown',closeOutsideEventMenu,true);
+document.addEventListener('focusin',closeOutsideEventMenu,true);
 function bindCompetitionEvents(t,tab){
  const epoch=renderEpoch;
  document.querySelector('#addCompetitionEvent')?.addEventListener('click',()=>competitionEventModal(t));
- document.querySelectorAll('[data-open-event]').forEach(b=>b.onclick=()=>workspace(t.id,tab,b.dataset.openEvent));
+ const switcher=document.querySelector('.event-switch');
+ for(const menu of switcher.querySelectorAll('details')){
+   const summary=menu.querySelector('summary');
+   const close=()=>{menu.open=false};
+   menu.addEventListener('keydown',e=>{
+     if(e.key==='Escape'&&menu.open){close();summary.focus()}
+   });
+   menu.addEventListener('click',e=>{if(e.target.closest('button'))close()});
+ }
+ switcher.querySelectorAll('[data-open-event]').forEach(b=>b.onclick=()=>{
+   if(b.dataset.openEvent===activeEvent.id){switcher.querySelector('summary').focus();return}
+   if(epoch===renderEpoch)void workspace(t.id,tab,b.dataset.openEvent);
+ });
  document.querySelectorAll('[data-edit-event]').forEach(b=>b.onclick=()=>competitionEventModal(t,tournamentEvents.find(e=>e.id===b.dataset.editEvent)));
  document.querySelectorAll('[data-delete-event]').forEach(b=>b.onclick=async()=>{
   const event=tournamentEvents.find(e=>e.id===b.dataset.deleteEvent);
@@ -829,7 +864,7 @@ async function workspace(id,tab='overview',eventId=null,focusTeam=null){
   const tournament=t;t={...t,format:activeEvent.format,status:activeEvent.status,expected_team_count:activeEvent.expected_team_count};currentTournament=t;
   const {data:teams}=await db.from('teams').select('*').eq('tournament_id',id).order('registration_order');
   if(epoch!==renderEpoch)return;
-  app.innerHTML=`<header class="workspace-header"><div><button class="ghost" id="back">← Dashboard</button>${pantryLogoMarkup('pantry-logo-small')}<b>${esc(t.name)} → ${esc(activeEvent.name)}</b></div><div>${t.format==='mlp'?'MLP':'ĐÁNH ĐÔI'} · ${esc(t.start_date)}</div></header><main class="wrap ${tab==='matches'?'match-control-page':''}">${competitionEventCards(tournament)}<div class="workspace"><aside>${navButton('overview','Tổng quan',tab)}${navButton('info','Thông tin giải',tab)}${profile?.role==='admin'?navButton('requests','Đơn đăng ký',tab):''}${navButton('teams','VĐV / Đội',tab)}${activeEvent.consolation_of?'':navButton('groups','Chia bảng',tab)}${canOperate(id)?navButton('checkin','CHECK-IN',tab)+navButton('control','ĐIỀU HÀNH',tab)+navButton('cameras','Camera LIVE',tab):''}${navButton('matches','Trận đấu',tab)}${navButton('standings','BXH',tab)}${navButton('referees','Trọng tài',tab)}${navButton('knockout','Knockout',tab)}${navButton('awards','🏆 Vinh danh',tab)}</aside><section id="workcontent"></section></div></main><div id="modal"></div>`;
+  app.innerHTML=`<header class="workspace-header"><div><button class="ghost" id="back">← Dashboard</button>${pantryLogoMarkup('pantry-logo-small')}<b>${esc(t.name)} → ${esc(activeEvent.name)}</b></div><div>${t.format==='mlp'?'MLP':'ĐÁNH ĐÔI'} · ${esc(t.start_date)}</div></header><main class="wrap ${tab==='matches'?'match-control-page':''}">${competitionEventPicker(tournament)}<div class="workspace"><aside>${navButton('overview','Tổng quan',tab)}${navButton('info','Thông tin giải',tab)}${profile?.role==='admin'?navButton('requests','Đơn đăng ký',tab):''}${navButton('teams','VĐV / Đội',tab)}${activeEvent.consolation_of?'':navButton('groups','Chia bảng',tab)}${canOperate(id)?navButton('checkin','CHECK-IN',tab)+navButton('control','ĐIỀU HÀNH',tab)+navButton('cameras','Camera LIVE',tab):''}${navButton('matches','Trận đấu',tab)}${navButton('standings','BXH',tab)}${navButton('referees','Trọng tài',tab)}${navButton('knockout','Knockout',tab)}${navButton('awards','🏆 Vinh danh',tab)}</aside><section id="workcontent"></section></div></main><div id="modal"></div>`;
   document.querySelector('#back').onclick=dashboard;
   bindCompetitionEvents(tournament,tab);
   document.querySelectorAll('aside button[data-tab]').forEach(b=>b.onclick=()=>workspace(id,b.dataset.tab));
