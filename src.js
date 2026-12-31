@@ -1,3 +1,4 @@
+import {openBackup} from './backup-team.js';
 import './admin-event-picker.css';
 import {bindPairAppeals} from './pair-appeal.js'
 import {mountDreamOrder} from './dream-order.js'
@@ -386,7 +387,8 @@ function rosterCard({team,index,format,names,portraits,labels,controls='',roster
   return value!=null&&value!==''&&Number.isFinite(Number(value))?Math.round(Number(value)*1000):null;
  });
  const total=ratings.length>=2&&ratings.every(value=>value!=null)?ratings.reduce((a,b)=>a+b,0):null;
- const content=names.length?rosterMembers(names,profiles,ratings,labels,pair?.adjusted?pair.columns:null):rosterError?'':'<p class="roster-empty">Chưa có VĐV.</p>';
+ const vacant=name==='BACKUP'&&!names.length;
+ const content=vacant?'':names.length?rosterMembers(names,profiles,ratings,labels,pair?.adjusted?pair.columns:null):rosterError?'':'<p class="roster-empty">Chưa có VĐV.</p>';
  return `<article class="roster-card">
   <div class="roster-band">
    <span class="roster-sequence">${kind}${number?` <b>${number}</b>`:''}</span>
@@ -396,7 +398,7 @@ function rosterCard({team,index,format,names,portraits,labels,controls='',roster
   ${showName?`<div class="roster-title">${esc(name)}</div>`:''}
   ${poster?`<img class="roster-poster" src="${esc(poster)}" alt="Poster ${esc(name)}" loading="lazy">`:''}
   ${content}
-  ${!controls&&format==='doubles'?`<button type="button" class="pair-report" data-appeal-pair="${esc(team.id)}">Kiện Cặp Này</button>`:''}
+  ${!controls&&!vacant&&format==='doubles'?`<button type="button" class="pair-report" data-appeal-pair="${esc(team.id)}">Kiện Cặp Này</button>`:''}
   ${controls}
  </article>`;
 }
@@ -1227,9 +1229,10 @@ async function renderTeams(t,teams){
   const controls=`<div class="roster-controls">
    ${canOperate(t.id)?`<label class="ops-fee-toggle"><input type="checkbox" data-roster-fee="${esc(team.id)}" aria-label="Đã đóng lệ phí: ${esc(team.name)}" ${team.fee_paid?'checked':''}> Đã đóng lệ phí</label>`:''}
    <div class="roster-tools">
-    <button class="secondary uploadteam" data-team="${team.id}">Poster</button>
+    ${profile?.role==='admin'&&t.format==='doubles'?`<button class="secondary" type="button" data-backup="${team.id}">${team.backup_revision?'THÊM ĐỘI':'THAY BACKUP'}</button>`:''}
+    ${team.backup_revision&&!ms.length?'':`
     ${portraits.has(team.id) ? (profile?.role==='admin'?`<button type="button" class="secondary pt-swap" data-change-pair="${team.id}">Đổi partner</button>`:'') : `<button class="secondary editteam" data-team="${team.id}">Sửa đội</button>`}
-    <button class="secondary flagbtn" data-team="${team.id}">Ghi chú</button>
+    <button class="secondary flagbtn" data-team="${team.id}">Ghi chú</button>`}
     <button class="danger delteam" data-id="${team.id}">Xóa</button>
    </div>
   </div>`;
@@ -1276,7 +1279,14 @@ async function renderTeams(t,teams){
    }catch(e){status.textContent=`Đã thêm ${count}/${rows.length}. Lỗi: ${e.message}. Kiểm tra danh sách trước khi thử lại.`;button.disabled=false}
   };
  }catch(e){area.textContent=e.message}
-};document.querySelector('#addTeam').onclick=()=>addTeamModal(t);document.querySelectorAll('.uploadteam').forEach(b=>b.onclick=async()=>{const team=teams.find(x=>x.id===b.dataset.team);if(!team)return;const input=document.createElement('input');input.type='file';input.accept='image/jpeg,image/png,image/webp';input.onchange=async()=>{const file=input.files?.[0];if(!file)return;if(file.size>8*1024*1024)return alert('Poster tối đa 8 MB.');if(!['image/jpeg','image/png','image/webp'].includes(file.type))return alert('Chỉ hỗ trợ JPG, PNG, WebP.');b.disabled=true;b.textContent='Đang tải ảnh…';try{const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';const path=team.id+'/'+crypto.randomUUID().replaceAll('-','')+'.'+ext;const {error:uploadError}=await supabase.storage.from('pantry-team-posters').upload(path,file,{contentType:file.type,upsert:false});if(uploadError)throw uploadError;const {error:saveError}=await supabase.rpc('pantry_set_team_poster',{p_team:team.id,p_path:path});if(saveError)throw saveError;if(epoch===renderEpoch)await workspace(t.id,'teams')}catch(error){alert('Không thể tải poster: '+error.message);b.disabled=false;b.textContent='Poster'}};input.click()});document.querySelectorAll('.delteam').forEach(b=>b.onclick=async()=>{if(confirm('Xóa đội này khỏi giải?')){const {error}=await db.from('teams').delete().eq('id',b.dataset.id);if(error)return alert(error.message);if(epoch===renderEpoch)await workspace(t.id,'teams')}});document.querySelectorAll('.editteam').forEach(b=>b.onclick=()=>editTeamModal(teams.find(team=>team.id===b.dataset.team),members||[],pm,t));document.querySelectorAll('.flagbtn').forEach(b=>b.onclick=()=>flagTeamModal(b.dataset.team,members||[],pm,t))}
+};document.querySelector('#addTeam').onclick=()=>addTeamModal(t);
+ document.querySelectorAll('[data-backup]').forEach(button=>button.onclick=()=>{
+   const team=teams.find(row=>row.id===button.dataset.backup);
+   if(epoch===renderEpoch&&team)openBackup(supabase,team,db.event.id,()=>{
+     if(epoch===renderEpoch)return workspace(t.id,'teams',db.event.id);
+   });
+ });
+ document.querySelectorAll('.delteam').forEach(b=>b.onclick=async()=>{if(confirm('Xóa đội này khỏi giải?')){const {error}=await db.from('teams').delete().eq('id',b.dataset.id);if(error)return alert(error.message);if(epoch===renderEpoch)await workspace(t.id,'teams')}});document.querySelectorAll('.editteam').forEach(b=>b.onclick=()=>editTeamModal(teams.find(team=>team.id===b.dataset.team),members||[],pm,t));document.querySelectorAll('.flagbtn').forEach(b=>b.onclick=()=>flagTeamModal(b.dataset.team,members||[],pm,t))}
 async function insertRosterTeam(db,name,players){
  const {data:team,error}=await db.from('teams').insert({tournament_id:db.event.tournament_id,name}).select().single();
  if(error)throw error;

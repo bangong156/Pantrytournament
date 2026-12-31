@@ -1,0 +1,13 @@
+dialog.backup-dialog{box-sizing:border-box;width:min(480px,94vw);max-height:90dvh;margin:auto;padding:20px;border:1px solid #d6dbc9;border-radius:20px;color:#29381f;background:#fffef8;overflow:auto}
+.backup-dialog::backdrop{background:#17200ec2}
+.backup-dialog header,.backup-dialog footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.backup-dialog h3,.backup-dialog button{overflow-wrap:anywhere;white-space:normal}
+.backup-dialog p{font-size:14px;color:#57644d}
+.backup-dialog section>div{margin:10px 0}
+.backup-dialog input,.backup-dialog .backup-change,.backup-dialog .backup-results button{display:block;width:100%;text-align:left;font-size:16px}
+.backup-dialog .backup-results{max-height:26dvh;overflow:auto;overscroll-behavior:contain}
+.backup-dialog .backup-results button{margin:4px 0;padding:4px 10px}
+.backup-dialog .pt-person{margin:5px 0}
+.backup-dialog [hidden]{display:none!important}
+.backup-dialog footer button{flex:1;font-size:13px}
+.roster-tools:has(>[data-backup]):has(>button:nth-child(2):last-child){grid-template-columns:2fr 1fr}
