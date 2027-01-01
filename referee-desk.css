@@ -26,3 +26,14 @@
 .desk-admin summary{cursor:pointer;font-weight:800}
 .desk-admin div{display:flex;justify-content:space-between;align-items:center;gap:6px}
 .desk-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}.desk-login [hidden]{display:none!important}
+
+.desk-pools{border:0;margin:0;padding:0;min-width:0}
+.desk-login [hidden]{display:none!important}
+.desk-round-head,.desk-fixture span{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:9px}
+.desk-round-head button{font-size:13px;padding:8px 12px}
+.desk-rounds{flex-wrap:wrap}
+.desk-rounds button{flex:1 0 auto;padding:10px 12px;border-radius:24px}
+.desk-login button.desk-fixture{display:block;width:100%;margin:10px 0;padding:14px;background:#f7f9ef;border:1px solid #d0dabb;border-radius:14px;white-space:normal;text-align:left;line-height:1.55;font-size:15px;color:#24371d;overflow-wrap:anywhere}
+.desk-fixture strong{color:#416024;font-size:13px}
+.desk-login button.desk-fixture:disabled{opacity:.68}
+[data-ko-court]{display:grid;gap:8px;margin:12px 0}

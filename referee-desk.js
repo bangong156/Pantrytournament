@@ -1,3 +1,5 @@
+import {knockoutStages,knockoutLabel,sourceLabel} from './knockout-engine.js'
+import {bindPublicKnockoutReferee} from './knockout-ui.js'
 import './referee-desk.css'
 
 const historyKey='pantry:desk:v1'
@@ -18,18 +20,63 @@ export async function deskLogin(app,client,enter,esc){
  <section><header><small>THE PANTRY &nbsp; / &nbsp; TRỌNG TÀI</small><h1>Vào bàn trọng tài</h1></header>
  <form><label>Giải đấu<select required name="cup"></select></label>
  <label>Nội dung<select required name="eventId"></select></label>
+ <div class="desk-mode desk-stage"><button type="button" aria-pressed="true">Vòng bảng</button><button type="button" aria-pressed="false">Knockout</button></div>
+ <div data-desk-ko hidden></div>
+ <fieldset class="desk-pools">
  <label>Bảng<select required name="pool"></select></label>
  <div class="desk-mode"><button type="button" aria-pressed="true">Bắt cả bảng</button><button type="button" aria-pressed="false">Bắt đơn lẻ</button></div>
  <label hidden>Trận đấu<select name="game"></select></label>
  <label>Tên trọng tài<input name="refName" required minlength="2" maxlength="80" autocomplete="name"></label>
  <label><span id="pinLabel">Mã bảng · 4 số</span><input name="pin" required type="password" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}"></label>
- <p role="alert"></p><button class="wide" disabled>Vào bàn trọng tài →</button></form></section>
+ <button class="wide" disabled>Vào bàn trọng tài →</button></fieldset><p role="alert"></p></form></section>
  ${records.length?`<section class="desk-recent"><h2>Bàn gần đây</h2><p>Chọn lại bàn và nhập mã cũ để tiếp tục. Tỉ số lấy từ máy chủ.</p>
  ${records.map((r,i)=>`<button type="button" data-recent="${i}">${esc(r.label)}<small>${esc(r.name)} · ${new Date(r.time).toLocaleString('vi-VN')}</small></button>
  ${r.actions.length?`<details><summary>Nhật ký trên máy này</summary>${r.actions.map(a=>`<p>${new Date(a.time).toLocaleTimeString('vi-VN')} · ${esc(a.text)}</p>`).join('')}</details>`:''}`).join('')}</section>`:''}</main>`
  const form=app.querySelector('form'),{cup,eventId,pool,game,refName,pin}=form.elements
- const modes=[...form.querySelectorAll('.desk-mode button')],msg=form.querySelector('[role=alert]'),submit=form.querySelector('.wide')
- let single=false,version=0
+ const modes=[...form.querySelectorAll('.desk-pools .desk-mode button')],msg=form.querySelector('[role=alert]'),submit=form.querySelector('.wide')
+ const stages=[...form.querySelectorAll('.desk-stage button')],pools=form.querySelector('.desk-pools'),ko=form.querySelector('[data-desk-ko]')
+ let single=false,version=0,knockout=false
+ function stage(on){
+  knockout=on
+  pools.disabled=pools.hidden=on
+  ko.hidden=!on
+  ko.replaceChildren()
+  stages.forEach((b,i)=>b.setAttribute('aria-pressed',String(Boolean(i)===on)))
+ }
+ stages.forEach((b,i)=>b.onclick=()=>{stage(!!i);change(1)})
+ async function rounds(seq,selected){
+  const eid=eventId.value,tid=cup.value
+  if(!eid){ko.textContent='Chọn giải đấu và nội dung để xem các vòng.';return}
+  ko.textContent='Đang tải các vòng…'
+  const [games,teams]=await Promise.all([
+   client.from('matches').select('id,match_code,stage,team1_id,team2_id,team1_source_match_id,team2_source_match_id,status,team1_score,team2_score,court_number,scheduled_order').eq('event_id',eid).eq('tournament_id',tid).neq('stage','group').order('scheduled_order'),
+   client.from('teams').select('id,name').eq('event_id',eid).eq('tournament_id',tid)
+  ])
+  if(seq!==version||!form.isConnected)return
+  if(games.error||teams.error)throw Error()
+  const rows=games.data,names=Object.fromEntries(teams.data.map(t=>[t.id,t.name]))
+  const available=[...new Set([...knockoutStages,...rows.map(m=>m.stage)])].filter(s=>rows.some(m=>m.stage===s))
+  const playable=m=>m.team1_id&&m.team2_id&&m.status!=='completed'
+  let current=available.includes(selected)?selected:(rows.find(m=>m.status==='playing')||rows.find(playable))?.stage||available[available.length-1]
+  const refresh=()=>{if(seq===version&&form.isConnected)change(1,{round:current})}
+  function draw(){
+   ko.innerHTML=`<div class="desk-round-head"><b>Vòng đấu</b><button type="button" class="secondary">Làm mới</button></div>
+    <div class="desk-mode desk-rounds">${available.map(s=>`<button type="button" aria-pressed="${current===s}">${esc(knockoutLabel(s))}</button>`).join('')}</div>
+    ${rows.length?'':'Chưa có nhánh knockout cho nội dung này.'}
+    ${rows.filter(m=>m.stage===current).map(m=>{
+     const side=i=>esc(sourceLabel(m,i,rows,names))
+     const live=m.status==='playing',done=m.status==='completed'
+     const label=done?'Kết thúc':live?'LIVE':playable(m)?'Vào trận →':'Chờ đủ đội'
+     return `<button class="desk-fixture secondary" type="button" ${playable(m)?'data-ko-referee="'+esc(m.id)+'"':'disabled'}>
+      <span><b>${esc(m.match_code)}${m.court_number?' · Sân '+esc(m.court_number):''}</b><strong>${live||done?esc(m.team1_score??0)+' – '+esc(m.team2_score??0)+' · ':''}${label}</strong></span>
+      ${side(1)}<br>${side(2)}</button>`
+    }).join('')}`
+   ko.querySelector('.desk-round-head button').onclick=refresh
+   ko.querySelectorAll('.desk-rounds button').forEach((btn,i)=>btn.onclick=()=>{current=available[i];draw()})
+   bindPublicKnockoutReferee(client,eid,refresh,ko)
+  }
+  draw()
+ }
  function options(select,items,label,format=r=>r.name,value=''){
   select.replaceChildren(new Option(label,''),...items.map(r=>new Option(format(r),r.id)))
   select.disabled=!items.length
@@ -50,6 +97,7 @@ export async function deskLogin(app,client,enter,esc){
  async function change(level,record={}){
   const seq=++version
   msg.textContent='';pin.value='';submit.disabled=true
+  if(knockout)ko.replaceChildren()
   if(level<1)options(eventId,[],'Chọn nội dung')
   if(level<2)options(pool,[],'Chọn bảng')
   options(game,[],'Chọn trận')
@@ -60,6 +108,7 @@ export async function deskLogin(app,client,enter,esc){
     if(error)throw error
     options(eventId,data,'Chọn nội dung',e=>e.name+(e.start_time?' · '+e.start_time.slice(0,5):''),record.event)
    }
+   if(knockout){await rounds(seq,record.round);return}
    if(level<2&&eventId.value){
     const {data,error}=await client.from('groups').select('id,name').eq('event_id',eventId.value).eq('tournament_id',cup.value).order('group_order')
     if(seq!==version)return
@@ -73,18 +122,18 @@ export async function deskLogin(app,client,enter,esc){
     options(game,data,data.length?'Chọn trận':'Không có trận đang mở',m=>m.match_code,record.match)
    }
    ready()
-  }catch{if(seq===version)msg.textContent='Không tải được danh sách. Hãy chọn lại.'}
+  }catch{if(seq===version&&knockout)ko.replaceChildren();if(seq===version)msg.textContent='Không tải được danh sách. Hãy chọn lại.'}
  }
  cup.onchange=()=>change(0);eventId.onchange=()=>change(1);pool.onchange=()=>change(2)
  game.onchange=()=>{pin.value='';ready()}
  modes.forEach((b,i)=>b.onclick=()=>{mode(!!i);change(2)})
  function select(record){
   cup.value=record.cup||'';refName.value=record.name||''
-  mode(!!record.match);return change(0,record)
+  stage(!!record.knockout);mode(!!record.match);return change(0,record)
  }
  form.onsubmit=async e=>{
   e.preventDefault()
-  if(submit.disabled)return
+  if(knockout||submit.disabled)return
   const tid=cup.value,seq=version
   submit.disabled=true;msg.textContent='Đang xác thực…'
   const {data,error}=single
@@ -101,7 +150,7 @@ export async function deskLogin(app,client,enter,esc){
  if(error){msg.textContent='Không tải được giải. Vui lòng tải lại trang.';return}
  options(cup,data,'Chọn giải đấu',t=>t.name+(t.start_date?' · '+t.start_date.split('-').reverse().join('/'):''))
  app.querySelectorAll('[data-recent]').forEach(b=>b.onclick=()=>{select(records[b.dataset.recent]);form.scrollIntoView({block:'start'})})
- await select(params.has('cup')?{cup:params.get('cup'),event:params.get('event')}:records[0]||{})
+ await select(params.has('cup')?{cup:params.get('cup'),event:params.get('event'),knockout:params.get('stage')==='knockout'}:records[0]||{})
 }
 
 export function matchPassButton(client,match,token=null){
