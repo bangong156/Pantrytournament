@@ -19,7 +19,7 @@ export function threeGroupPreview(){
 
 function seededPreview(groups){
   const pantryGroup=groups.find(group=>group.id==='edd73fb4-9e56-4885-856a-63453b146df0');
-  const exampleGroup=pantryGroup||groups.at(-1);
+  const exampleGroup=pantryGroup||groups[groups.length - 1];
   const standings=groups.map(group=>({
     group,
     rows:Array.from({length:groups.length===5&&group===exampleGroup?3:2},(_,i)=>({

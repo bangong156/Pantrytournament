@@ -21,7 +21,7 @@ export function guestRounds({bracket,matches,teamMap},renderCard,tree=''){
  const rows=stages.map(stage=>({
   stage,games:bracket.filter(m=>m.stage===stage).sort((a,b)=>(a.scheduled_order??Infinity)-(b.scheduled_order??Infinity)||String(a.match_code).localeCompare(String(b.match_code),'vi',{numeric:true}))
  }))
- const initial=rows.find(r=>r.games.some(m=>m.status==='playing'))||rows.find(r=>r.games.some(m=>m.status!=='completed'))||rows.at(-1)
+ const initial=rows.find(r=>r.games.some(m=>m.status==='playing'))||rows.find(r=>r.games.some(m=>m.status!=='completed'))||rows[rows.length - 1]
  function card(m){
   if(ready.has(m.id))return renderCard(m)
   const side=i=>esc(sourceLabel(m,i,bracket,teamMap).replace('Thắng chưa xác định','Chưa xác định'))
