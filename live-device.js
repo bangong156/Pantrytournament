@@ -1,5 +1,6 @@
 import {post,cameraFeed,keepAwake,publisher} from './video-ui.js';
 import {bindLiveShade} from './live-shade.js';
+import {cameraRooms} from './live-rooms.js';
 import './live-camera.css';
 import {restoreRecordings} from './video-recorder.js';
 
@@ -14,7 +15,7 @@ export function renderLiveDevice(app){
     <div class="cam-brand"><a href="/">THE PANTRY</a><span>CAMERA LIVE</span></div>
     <form class="cam-join">
       <small>THIẾT BỊ PHÁT</small><h1>Kết nối camera</h1>
-      <p>Dùng mã từ mục Camera LIVE của ban điều hành giải.</p>
+      <p data-room-info role="status">Dùng mã 8 chữ số từ mục Camera LIVE. Danh sách giải tự cập nhật.</p>
       <label>Giải đấu<select required name="tournament"><option value="">Đang tìm giải…</option></select></label>
       <div class="cam-fields">
         <label>Số máy<select name="slot">${Array.from({length:10},(_,i)=>'<option value="'+(i+1)+'">'+slotName(i+1)+'</option>').join('')}</select></label>
@@ -54,17 +55,8 @@ export function renderLiveDevice(app){
     setLiveShade(live);
   };
   let device,media,session,releaseLock,timer,polling=false,closing=false;
-  const list=async()=>{
-    submit.disabled=true;error.textContent='';select.replaceChildren(new Option('Đang tìm giải…',''));
-    try{
-      const {rooms}=await post('video-device',{action:'rooms'});
-      select.replaceChildren(...rooms.map(r=>new Option(r.name+(r.date?' · '+r.date.split('-').reverse().join('/'):' '),r.id)));
-      if(!rooms.length)select.add(new Option('Chưa có giải mở kết nối',''));
-      const preferred=new URLSearchParams(location.search).get('tournament');
-      if(rooms.some(r=>r.id===preferred))select.value=preferred;
-      submit.disabled=!rooms.length;
-    }catch(e){select.replaceChildren(new Option('Chưa tải được giải',''));error.textContent=e.message;}
-  };
+  const rooms=cameraRooms(form,new URLSearchParams(location.search).get('tournament'),
+    async signal=>(await post('video-device',{action:'rooms'},null,signal)).rooms);
   const controls=()=>{
     arm.hidden=!!session||!!media;
     leave.disabled=!!session;
@@ -81,7 +73,7 @@ export function renderLiveDevice(app){
   };
   const reset=()=>{
     clearTimeout(timer);release();remember(null);device=null;stage.hidden=true;form.hidden=false;
-    form.elements.code.value='';list();
+    form.elements.code.value='';rooms.start();
   };
   const deviceRequest=action=>({action,device_id:device.device_id,token:device.token,armed:!!media&&!portrait.matches});
   const schedule=(time=3500)=>{clearTimeout(timer);if(device&&!closing&&!session)timer=setTimeout(poll,time);};
@@ -122,22 +114,25 @@ export function renderLiveDevice(app){
     }finally{polling=false;if(device&&!closing&&!session)schedule(ready!==(!!media&&!portrait.matches)?50:3500);}
   }
   function connected(pair){
+    rooms.stop();
     device=pair;remember(pair);form.hidden=true;stage.hidden=false;
     $('[data-slot]').textContent=slotName(pair.slot);
     $('[data-cup]').textContent=pair.cup;
     say('Đã kết nối · Chưa bật camera');controls();poll();
   }
   form.onsubmit=async e=>{
-    e.preventDefault();submit.disabled=true;error.textContent='';
+    e.preventDefault();
+    if(submit.disabled||!select.value||device)return;
+    error.textContent='';
     const data=new FormData(form),slot=Number(data.get('slot')),recording=data.has('recording');
+    const tournament_id=select.value,cup=select.selectedOptions[0].textContent;
+    rooms.stop();
     try{
-      const credentials=await post('video-device',{action:'join',tournament_id:select.value,slot,code:data.get('code'),recording});
-      connected({...credentials,slot,cup:select.selectedOptions[0].textContent,recording});
+      const credentials=await post('video-device',{action:'join',tournament_id,slot,code:data.get('code'),recording});
+      connected({...credentials,slot,cup,recording});
       form.elements.code.value='';
-    }catch(e){error.textContent=e.message;}
-    finally{submit.disabled=false;}
+    }catch(e){error.textContent=e.message;rooms.start();}
   };
-  $('[data-refresh]').onclick=list;
   arm.onclick=async()=>{
     const current=device;arm.disabled=true;leave.disabled=true;
     try{
@@ -173,5 +168,5 @@ export function renderLiveDevice(app){
   restoreRecordings($('.cam-clips'),post);
   let pair;
   try{pair=JSON.parse(sessionStorage.getItem(storageKey));}catch{}
-  if(pair?.device_id&&pair.token)connected(pair);else list();
+  if(pair?.device_id&&pair.token)connected(pair);else rooms.start();
 }
