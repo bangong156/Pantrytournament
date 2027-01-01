@@ -1,12 +1,13 @@
 import {post} from './video-ui.js';
 import {courtOptions} from './match-courts.js';
 import './live-camera.css';
+import {mountReplayRepairs} from './replay-repair.js';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
 const number=n=>String(n).padStart(2,'0');
 const names={ready:'Đã gán',creating:'Đang tạo',publishing:'Đang phát tín hiệu',connecting:'Đang kết nối',live:'● LIVE',stopping:'Đang dừng'};
 const label=m=>[m.court?'Sân '+m.court:'Chưa xếp sân',m.code,m.a+' / '+m.b].filter(Boolean).join(' · ');
 
-export function mountCameras({host,client,tournament,event,isCurrent}){
+export function mountCameras({host,client,tournament,event,isCurrent,canRepair=false}){
   const tid=tournament.id;
   const url=new URL('/livedevice',location.origin);url.searchParams.set('tournament',tid);
   host.innerHTML=`<section class="cam-admin">
@@ -19,6 +20,7 @@ export function mountCameras({host,client,tournament,event,isCurrent}){
     <p>Mở <b>giaipantry.com/livedevice</b> trên mỗi điện thoại, nhập mã và bật camera. Gắn máy với sân thực tế một lần. Máy sẽ tự phát khi trọng tài bắt đầu trận trên sân đó, ở mọi nội dung trong giải.</p>
     <div class="cam-heading"><h2 data-total>Thiết bị</h2><button class="secondary" data-reload>Làm mới</button></div>
     <p class="cam-feedback" role="status"></p>
+    <section data-repairs hidden></section>
     <div data-devices>Đang tải thiết bị…</div>
     <div data-other></div>
   </section>`;
@@ -31,6 +33,7 @@ export function mountCameras({host,client,tournament,event,isCurrent}){
     if(!session)throw new Error('Vui lòng đăng nhập lại.');
     return post(endpoint,{action,tournament_id:tid,...values},session.access_token);
   };
+  mountReplayRepairs($('[data-repairs]'),{active,call,canRepair,event});
   function displayCode(){
     const room=board?.room;
     show.hidden=!room;show.textContent=visible?'Ẩn mã':'Hiện mã';

@@ -20,6 +20,8 @@ test('server-only pairing, ten concurrent sessions, slot conflicts, scope, relea
     `);
     await db.exec(await sql('pantry-match-live-streaming.sql'));
     await db.exec(await sql('supabase/migrations/20261227160113_match_video_devices.sql'));
+    await db.exec(await sql('supabase/migrations/20261228150000_r2_backup.sql'));
+    await db.exec(await sql('supabase/migrations/20270101210000_replay_recovery.sql'));
     for(const role of ['anon','authenticated']){
       await db.exec('set role '+role);
       for(const table of ['rooms','devices','recordings','sessions','listing']){

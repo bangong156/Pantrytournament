@@ -879,7 +879,7 @@ async function workspace(id,tab='overview',eventId=null,focusTeam=null){
   }
   if(tab==='cameras'){
     const {mountCameras}=await import('./live-control.js');
-    if(epoch===renderEpoch&&canOperate(id))mountCameras({host:document.querySelector('#workcontent'),client:supabase,tournament,event:{...activeEvent},isCurrent:()=>epoch===renderEpoch&&canOperate(id)});
+    if(epoch===renderEpoch&&canOperate(id))mountCameras({host:document.querySelector('#workcontent'),client:supabase,tournament,canRepair:String(profile?.role).toLowerCase()==='admin',event:{...activeEvent},isCurrent:()=>epoch===renderEpoch&&canOperate(id)});
     return;
   }
   if(['checkin','control'].includes(tab))await mountOperations({

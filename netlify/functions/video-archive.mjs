@@ -8,11 +8,12 @@ const future=ms=>new Date(Date.now()+ms).toISOString();
 
 async function backup(row,repository,stream){
   const session=row.session_id;
-  const save=(archive_status,delay,fields={})=>repository.saveRecording(session,{
+  const save=(archive_status,delay,fields={})=>repository.changeRecording(row,{
     archive_status,archive_retry_at:future(delay),...fields
   });
   try{
     row=await checkReady(repository,stream,row);
+    if(row.status==='failed')return;
     if(row.status!=='ready')return save('encoding',120000);
     if(!/^[a-f0-9]{32}$/.test(row.uid))throw Error('invalid-video');
     const endpoint='https://api.cloudflare.com/client/v4/accounts/'+process.env.CLOUDFLARE_ACCOUNT_ID+'/stream/'+row.uid+'/downloads';
@@ -49,7 +50,7 @@ export default async function run(){
   if(error)throw Error('Archive queue unavailable');
   await Promise.all(data.map(async item=>{
     const {data:row,error}=await table().update({archive_retry_at:future(180000),archive_status:'copying'})
-      .eq('session_id',item.session_id).is('archived_at',null).lte('archive_retry_at',future(0)).select('*').maybeSingle();
+      .eq('session_id',item.session_id).in('status',['uploading','ready']).is('archived_at',null).lte('archive_retry_at',future(0)).select('*').maybeSingle();
     if(error)throw Error('Archive claim failed');
     if(row)await backup(row,repository,stream);
   }));

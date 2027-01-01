@@ -85,3 +85,13 @@ body.camera-page{background:#111a16;color:#f4f5ea;min-height:100vh;min-height:10
 .cam-pinned{font-weight:800;color:#38571e;padding:8px 12px;background:#edf5df;border-radius:10px}
 .cam-unit [data-bind]:disabled{display:none}
 .cam-unit [data-pin]{font-size:16px;min-height:44px}
+.cam-admin [data-repairs]{margin:12px 0 18px;border:1px solid #cad4c3;background:#f7faf4;border-radius:14px;color:#24422a;overflow-wrap:anywhere}
+.cam-admin [data-repairs].has-failures{background:#fff8eb;border-color:#e9d3b1;color:#824212}
+.cam-admin [data-repairs] summary{cursor:pointer;font-weight:700;font-size:14px;padding:14px}
+.cam-admin [data-repairs] article{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:12px 14px;border-top:1px solid #d7d8cb;font-size:14px;color:#243520;background:#fff}
+.cam-admin [data-repairs] article>div:first-child{flex:1 1 260px}
+.cam-admin [data-repairs] article>div:last-child:not(:first-child){display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.cam-admin [data-repairs] span{display:block;margin-top:4px;color:#70471d;font-size:13px}
+.cam-admin [data-repairs] a{color:#38552c;text-decoration:underline;font-size:13px}
+.cam-admin [data-repairs] p{margin:12px 14px;color:inherit}
+.cam-admin [data-repairs] p:empty{display:none}

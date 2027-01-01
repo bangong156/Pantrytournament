@@ -83,7 +83,7 @@ export function publisher({media,session,recording,clips,message,score=()=>{},do
       watchdog=setTimeout(()=>stop('Máy chủ không còn xác nhận kết nối.'),59000);
       if(!started){
         started=true;
-        if(recording)stopRecording=recordMatch(media,{session_id,token},clips,post);
+        if(recording)stopRecording=recordMatch(media,{session_id,token,match_code:ack.match_code},clips,post);
       }
       score(ack);
       if(Number.isFinite(ack.stop_after_ms)){

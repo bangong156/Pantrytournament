@@ -33,7 +33,7 @@ function setup(){
     async get(k){return row?.id===k?row:null;},
     async cas(r,patch){if(r.version!==row.version)return null;return row={...row,...patch,version:r.version+1};},
     async liveRows(){return [row];},async playbackSnapshot(){return [{...row,match_status:match.status,completed_at:match.completed_at}];},async recording(){return recording;},
-    async reserve(r){recording=r;},async saveRecording(k,r){Object.assign(recording,r);},
+    async reserve(r){recording={...r,status:'reserved'};},async changeRecording(old,r){return Object.assign(recording,r);},
     async recordings(){return recording?[recording]:[];},async claimCheck(){return true;}
   };
   const provider={async create(){return {uid,publish:'private',playback:'https://customer-test.cloudflarestream.com/'+uid+'/webRTC/play'};},

@@ -13,12 +13,13 @@ export function videoRepository({url,key}){
     return data;
   };
   return {
-    async staff(token,matchId,tournamentId){
+    async staff(token,matchId,tournamentId,{adminOnly=false}={}){
       const {data,error}=await db.auth.getUser(token);
       if(error||!data?.user)throw new VideoError(401,'Vui lòng đăng nhập lại.');
       const result=await db.from('profiles').select('role').eq('id',data.user.id).maybeSingle();
       if(result.error)console.error({code:result.error.code,status:result.status});
       const p=check(result);
+      if(adminOnly&&String(p?.role).toLowerCase()!=='admin')throw new VideoError(403,'Chỉ quản trị viên được nạp lại video.');
       if(String(p?.role).toLowerCase()==='organizer'){
         if(!tournamentId){
           if(!validUUID(matchId))throw new VideoError(400,'Mã trận đấu không hợp lệ.');
@@ -85,20 +86,39 @@ export function videoRepository({url,key}){
       }))};
     },
     async recording(id){return check(await db.from('match_video_recordings').select('*').eq('session_id',id).maybeSingle());},
+    // Never return provider URLs, user ids or upload tickets in the operator list.
+    async replayAlerts(tid,eid){
+      const rows=check(await db.from('match_video_recordings')
+        .select('session_id,match_id,status,failure_code,bytes,created_at,attempt_started_at,repaired_by')
+        .eq('tournament_id',tid).eq('event_id',eid).in('status',['failed','reserved','uploading'])
+        .order('created_at',{ascending:false}));
+      if(!rows.length)return [];
+      const tracks=check(await db.from('match_video_score_tracks')
+        .select('session_id,match_code,court_number,team_a,team_b').in('session_id',rows.map(r=>r.session_id)));
+      const labels=new Map(tracks.map(t=>[t.session_id,t]));
+      return rows.map(({repaired_by,...row})=>({...row,...labels.get(row.session_id),manual:!!repaired_by}));
+    },
     async scoreTrack(id){
       return check(await db.from('match_video_score_tracks').select('match_code,court_number,team_a,team_b,frames')
         .eq('session_id',id).maybeSingle(),'track');
     },
     async reserve(row){check(await db.from('match_video_recordings').insert(row),'reserve');},
-    async releaseReservation(id){check(await db.from('match_video_recordings').delete().eq('session_id',id).eq('status','reserved'));},
+    async releaseReservation(id,stamp){check(await db.from('match_video_recordings').delete().eq('session_id',id).eq('status','reserved').eq('attempt_started_at',stamp));},
     async saveRecording(id,patch){check(await db.from('match_video_recordings').update(patch).eq('session_id',id).select('session_id').single());},
+    async changeRecording(row,patch){
+      let query=db.from('match_video_recordings').update(patch).eq('session_id',row.session_id)
+        .eq('status',row.status).is('archived_at',null);
+      query=row.uid?query.eq('uid',row.uid):query.is('uid',null);
+      query=row.attempt_started_at?query.eq('attempt_started_at',row.attempt_started_at):query.is('attempt_started_at',null);
+      return check(await query.select('*').maybeSingle(),'recording');
+    },
     async claimCheck(row,next){
       return check(await db.from('match_video_recordings').update({next_check_at:next})
-        .eq('session_id',row.session_id).eq('status','uploading').eq('next_check_at',row.next_check_at).select('session_id').maybeSingle());
+        .eq('session_id',row.session_id).eq('status','uploading').eq('uid',row.uid).eq('next_check_at',row.next_check_at).select('session_id').maybeSingle());
     },
     async recordings(tid,eid){
       const [rows,matches]=await Promise.all([
-        db.from('match_video_recordings').select('session_id,uid,status,player_origin,match_id,created_at,next_check_at')
+        db.from('match_video_recordings').select('session_id,uid,status,player_origin,match_id,created_at,next_check_at,attempt_started_at')
           .eq('event_id',eid).eq('tournament_id',tid).in('status',['ready','uploading']).order('created_at',{ascending:false}),
         db.from('matches').select('id').eq('event_id',eid).eq('tournament_id',tid)
       ]);

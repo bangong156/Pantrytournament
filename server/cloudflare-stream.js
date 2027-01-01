@@ -31,7 +31,10 @@ export function cloudflareStream({accountId,apiToken,fetcher=fetch}){
       if(!response.ok)return null;
       const {result}=await response.json();
       if(result?.uid!==uid)return null;
-      if(result.status?.state==='error')return {status:'failed'};
+      if(result.status?.state==='error'){
+        const code=result.status.errorReasonCode;
+        return {status:'failed',failure_code:typeof code==='string'&&/^ERR_[A-Z0-9_]{1,72}$/.test(code)?code:'STREAM_ERROR'};
+      }
       if(!result.readyToStream||!result.playback?.hls)return null;
       return {status:'ready',player_origin:new URL(cloudflareURL(result.playback.hls)).origin};
     },

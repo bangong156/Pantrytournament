@@ -3,7 +3,7 @@ import {bindLiveShade} from './live-shade.js';
 import {cameraRooms} from './live-rooms.js';
 import {withVideoTimeout} from './video-timeout.js';
 import './live-camera.css';
-import {restoreRecordings} from './video-recorder.js';
+import {restoreRecordings,renderLocalRecovery} from './video-recorder.js';
 
 const storageKey='pantry.live.device';
 const remember=value=>{try{if(value)sessionStorage.setItem(storageKey,JSON.stringify(value));else sessionStorage.removeItem(storageKey);}catch{}};
@@ -12,6 +12,8 @@ const slotName=n=>'Máy '+String(n).padStart(2,'0');
 export function renderLiveDevice(app){
   document.title='Camera LIVE · The Pantry';
   document.body.classList.add('camera-page');
+  const params=new URLSearchParams(location.search);
+  if(params.has('recover'))return renderLocalRecovery(app,params.get('recover'),Number(params.get('bytes')));
   app.innerHTML=`<main class="cam-page">
     <div class="cam-brand"><a href="/">THE PANTRY</a><span>CAMERA LIVE</span></div>
     <form class="cam-join">
