@@ -6,7 +6,7 @@ const historyKey='pantry:desk:v1'
 const recent=()=>{try{return JSON.parse(localStorage.getItem(historyKey)||'[]').slice(0,8)}catch{return []}}
 export function rememberDesk(desk,action){
  try{
-  const rows=recent(),old=rows.find(r=>r.group===desk.group&&r.match===desk.match)
+  const rows=recent(),old=rows.find(r=>r.group===desk.group&&r.match===desk.match&&!!r.secondary===!!desk.secondary)
   const actions=old?.actions||[]
   if(action&&actions[0]?.text!==action)actions.unshift({text:action,time:Date.now()})
   localStorage.setItem(historyKey,JSON.stringify([{...desk,time:Date.now(),actions:actions.slice(0,12)},...rows.filter(r=>r!==old)].slice(0,8)))
@@ -20,10 +20,10 @@ export async function deskLogin(app,client,enter,esc){
  <section><header><small>THE PANTRY &nbsp; / &nbsp; TRỌNG TÀI</small><h1>Vào bàn trọng tài</h1></header>
  <form><label>Giải đấu<select required name="cup"></select></label>
  <label>Nội dung<select required name="eventId"></select></label>
- <div class="desk-mode desk-stage"><button type="button" aria-pressed="true">Vòng bảng</button><button type="button" aria-pressed="false">Knockout</button></div>
+ <div class="desk-mode desk-stage"><button type="button" aria-pressed="true">Vòng bảng</button><button type="button" aria-pressed="false">Knockout</button><button type="button" aria-pressed="false">Trọng tài phụ</button></div>
  <div data-desk-ko hidden></div>
  <fieldset class="desk-pools">
- <label>Bảng<select required name="pool"></select></label>
+ <p data-even hidden>Mã phụ tự chọn nội dung và bảng. Bạn chỉ bắt các trận số chẵn (02, 04, 06…).</p><label>Bảng<select required name="pool"></select></label>
  <div class="desk-mode"><button type="button" aria-pressed="true">Bắt cả bảng</button><button type="button" aria-pressed="false">Bắt đơn lẻ</button></div>
  <label hidden>Trận đấu<select name="game"></select></label>
  <label>Tên trọng tài<input name="refName" required minlength="2" maxlength="80" autocomplete="name"></label>
@@ -35,15 +35,22 @@ export async function deskLogin(app,client,enter,esc){
  const form=app.querySelector('form'),{cup,eventId,pool,game,refName,pin}=form.elements
  const modes=[...form.querySelectorAll('.desk-pools .desk-mode button')],msg=form.querySelector('[role=alert]'),submit=form.querySelector('.wide')
  const stages=[...form.querySelectorAll('.desk-stage button')],pools=form.querySelector('.desk-pools'),ko=form.querySelector('[data-desk-ko]')
- let single=false,version=0,knockout=false
- function stage(on){
+ let single=false,version=0,knockout=false,secondary=false
+ function stage(index){
+  const on=index===1
+  secondary=index===2
   knockout=on
+  eventId.parentElement.hidden=eventId.disabled=secondary
+  pool.parentElement.hidden=secondary
+  form.querySelector('.desk-pools .desk-mode').hidden=secondary
+  form.querySelector('[data-even]').hidden=!secondary
+  mode(false)
   pools.disabled=pools.hidden=on
   ko.hidden=!on
   ko.replaceChildren()
-  stages.forEach((b,i)=>b.setAttribute('aria-pressed',String(Boolean(i)===on)))
+  stages.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)))
  }
- stages.forEach((b,i)=>b.onclick=()=>{stage(!!i);change(1)})
+ stages.forEach((b,i)=>b.onclick=()=>{stage(i);change(0,{event:eventId.value,group:pool.value})})
  async function rounds(seq,selected){
   const eid=eventId.value,tid=cup.value
   if(!eid){ko.textContent='Chọn giải đấu và nội dung để xem các vòng.';return}
@@ -82,21 +89,22 @@ export async function deskLogin(app,client,enter,esc){
   select.disabled=!items.length
   select.value=items.some(r=>r.id===value)?value:''
  }
- function ready(){submit.disabled=!(cup.value&&eventId.value&&pool.value&&(!single||game.value))}
+ function ready(){submit.disabled=!(cup.value&&(secondary||(eventId.value&&pool.value&&(!single||game.value))))}
  function mode(on){
   single=on
   modes.forEach((b,i)=>b.setAttribute('aria-pressed',String(Boolean(i)===on)))
   game.parentElement.hidden=!on
   game.required=on
   pin.value=''
-  pin.maxLength=on?6:4
+  pin.maxLength=secondary?5:on?6:4
   pin.pattern='[0-9]{'+pin.maxLength+'}'
-  form.querySelector('#pinLabel').textContent=on?'Mã trận · 6 số':'Mã bảng · 4 số'
+  form.querySelector('#pinLabel').textContent=secondary?'Mã phụ · 5 số':on?'Mã trận · 6 số':'Mã bảng · 4 số'
   ready()
  }
  async function change(level,record={}){
   const seq=++version
   msg.textContent='';pin.value='';submit.disabled=true
+  if(secondary){eventId.disabled=pool.disabled=game.disabled=true;ready();return}
   if(knockout)ko.replaceChildren()
   if(level<1)options(eventId,[],'Chọn nội dung')
   if(level<2)options(pool,[],'Chọn bảng')
@@ -129,14 +137,16 @@ export async function deskLogin(app,client,enter,esc){
  modes.forEach((b,i)=>b.onclick=()=>{mode(!!i);change(2)})
  function select(record){
   cup.value=record.cup||'';refName.value=record.name||''
-  stage(!!record.knockout);mode(!!record.match);return change(0,record)
+  stage(record.secondary?2:record.knockout?1:0);mode(!!record.match&&!secondary);return change(0,record)
  }
  form.onsubmit=async e=>{
   e.preventDefault()
   if(knockout||submit.disabled)return
   const tid=cup.value,seq=version
   submit.disabled=true;msg.textContent='Đang xác thực…'
-  const {data,error}=single
+  const {data,error}=secondary
+   ?await client.rpc('claim_secondary_referee_access',{p_tournament_id:tid,p_referee_name:refName.value.trim(),p_code:pin.value})
+   :single
    ?await client.rpc('claim_match_pass',{p_group:pool.value,p_match:game.value,p_name:refName.value.trim(),p_code:pin.value})
    :await client.rpc('claim_referee_access',{p_tournament_id:tid,p_group_id:pool.value,p_referee_name:refName.value.trim(),p_code:pin.value})
   const row=Array.isArray(data)?data[0]:data
@@ -150,7 +160,7 @@ export async function deskLogin(app,client,enter,esc){
  if(error){msg.textContent='Không tải được giải. Vui lòng tải lại trang.';return}
  options(cup,data,'Chọn giải đấu',t=>t.name+(t.start_date?' · '+t.start_date.split('-').reverse().join('/'):''))
  app.querySelectorAll('[data-recent]').forEach(b=>b.onclick=()=>{select(records[b.dataset.recent]);form.scrollIntoView({block:'start'})})
- await select(params.has('cup')?{cup:params.get('cup'),event:params.get('event'),knockout:params.get('stage')==='knockout'}:records[0]||{})
+ await select(params.has('cup')?{cup:params.get('cup'),event:params.get('event'),knockout:params.get('stage')==='knockout',secondary:params.get('stage')==='secondary'}:records[0]||{})
 }
 
 export function matchPassButton(client,match,token=null){

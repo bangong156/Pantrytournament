@@ -5,7 +5,7 @@ const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<
 export function secondaryRefereeControls(state,{groupId='',error=null}={}){
  if(state?.is_secondary)return '';
  const enabled=state?.enabled===true,code=escapeHtml(state?.code);
- return `<section class="ref-secondary" data-secondary-group="${escapeHtml(groupId)}"><b>TRỌNG TÀI PHỤ</b>${error?`<p role="alert">Không thể tải mã phụ: ${escapeHtml(error.message)}</p>`:`<p>Mã phụ: ${enabled?`<strong>${code}</strong> · ĐANG BẬT`:'CHƯA KÍCH HOẠT'}</p><div class="ref-admin-actions">${enabled?'<button class="ghost" data-secondary-copy>SAO CHÉP MÃ</button><button class="secondary" data-secondary-action="regenerate">TẠO MÃ MỚI</button><button class="danger" data-secondary-action="disable">TẮT TRỌNG TÀI PHỤ</button>':'<button class="secondary" data-secondary-action="activate">KÍCH HOẠT</button>'}</div>`}<span role="status" data-secondary-feedback></span></section>`;
+ return `<section class="ref-secondary" data-secondary-group="${escapeHtml(groupId)}"><b>TRỌNG TÀI PHỤ · TRẬN CHẴN</b>${error?`<p role="alert">Không thể tải mã phụ: ${escapeHtml(error.message)}</p>`:`<p>Mã phụ: ${enabled?`<strong>${code}</strong> · ĐANG BẬT`:'CHƯA KÍCH HOẠT'}</p><div class="ref-admin-actions">${enabled?'<button class="ghost" data-secondary-copy>SAO CHÉP MÃ</button><button class="secondary" data-secondary-action="regenerate">TẠO MÃ MỚI</button><button class="danger" data-secondary-action="disable">TẮT TRỌNG TÀI PHỤ</button>':'<button class="secondary" data-secondary-action="activate">Tạo mã phụ</button>'}</div>`}<span role="status" data-secondary-feedback></span></section>`;
 }
 
 export function bindSecondaryRefereeControls(root,{client,tournamentId,sessionToken=null,onChanged}){
@@ -25,7 +25,7 @@ export function bindSecondaryRefereeControls(root,{client,tournamentId,sessionTo
 }
 
 export function secondaryRefereeLoginMarkup(){
- return '<section class="ref-secondary-login"><b>MÃ CODE TRỌNG TÀI PHỤ</b><form id="secondaryRefClaim"><label>Mã phụ<input name="code" required pattern="[0-9]{5}" minlength="5" maxlength="5" inputmode="numeric" autocomplete="one-time-code" placeholder="Nhập 5 số"></label><label>TÊN TRỌNG TÀI<input name="referee_name" required autocomplete="name" placeholder="Minh"></label><button class="wide">VÀO BẢNG</button><div role="alert" data-secondary-login-feedback></div></form></section>';
+ return '<section class="ref-secondary-login"><b>MÃ CODE TRỌNG TÀI PHỤ · TRẬN CHẴN</b><form id="secondaryRefClaim"><label>Mã phụ<input name="code" required pattern="[0-9]{5}" minlength="5" maxlength="5" inputmode="numeric" autocomplete="one-time-code" placeholder="Nhập 5 số"></label><label>TÊN TRỌNG TÀI<input name="referee_name" required autocomplete="name" placeholder="Minh"></label><button class="wide">VÀO BẢNG</button><div role="alert" data-secondary-login-feedback></div></form></section>';
 }
 
 export function bindSecondaryRefereeLogin(root,{client,tournamentId,onClaimed}){
