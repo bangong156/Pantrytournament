@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {withVideoTimeout} from '../video-timeout.js';
 
 function harness(){
   const nodes=Object.fromEntries(['video','#camera','#broadcast','#stopBroadcast','#broadcastMessage'].map(key=>[key,{play:async()=>{}}]));
@@ -13,7 +14,7 @@ function harness(){
     async setLocalDescription(value){this.localDescription=value;}
     async setRemoteDescription(){this.connectionState='connecting';}
   }
-  const context=vm.createContext({URLSearchParams,AbortController,AbortSignal,Date,
+  const context=vm.createContext({URLSearchParams,AbortController,withVideoTimeout,Date,
     location:{hash:'#session=11111111-1111-4111-8111-111111111111&token='+'a'.repeat(43)},
     window:{isSecureContext:true,RTCPeerConnection:Peer,addEventListener(){}},RTCPeerConnection:Peer,
     navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>[{}]})}},
@@ -26,7 +27,7 @@ function harness(){
   });
   vm.runInContext(fs.readFileSync(new URL('../video-ui.js',import.meta.url),'utf8').replace(/^import .*\n/gm,'').replace(/export /g,''),context);
   vm.runInContext('renderBroadcaster(app)',context);
-  return {nodes,intervals,requests,
+  return {nodes,intervals,requests,post:context.post,
     async start(){await nodes['#camera'].onclick();await nodes['#broadcast'].onclick();},
     transition(state){peer.connectionState=state;peer.onconnectionstatechange();},
     reply(status=200){pending.shift()({ok:status===200,status,json:async()=>status===200?{lease_expires_at:new Date(Date.now()+60000).toISOString()}:{error:'Heartbeat failed'}});},
@@ -34,6 +35,13 @@ function harness(){
   };
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
+
+test('the phone sends its join request even when AbortSignal.timeout is absent',async()=>{
+  const h=harness();
+  const body={action:'join',slot:1,tournament_id:'test',code:'12345678',recording:true};
+  await h.post('video-device',body);
+  assert.deepEqual(h.requests,[body]);
+});
 
 test('connected callback sends heartbeat immediately and waits for acknowledgement before LIVE',async()=>{
   const h=harness();await h.start();

@@ -1,8 +1,14 @@
 import './video.css';
 import {recordMatch,restoreRecordings} from './video-recorder.js';
+import {withVideoTimeout} from './video-timeout.js';
 
-export async function post(endpoint,body,token,signal){
-  const response=await fetch(`/.netlify/functions/${endpoint}`,{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify(body),signal:signal||AbortSignal.timeout(25000)});
+export function post(endpoint,body,token,signal){
+  const send=deadline=>sendPost(endpoint,body,token,deadline);
+  return signal?send(signal):withVideoTimeout(25000,send);
+}
+
+async function sendPost(endpoint,body,token,signal){
+  const response=await fetch(`/.netlify/functions/${endpoint}`,{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify(body),signal});
   let result;try{result=await response.json();}catch{throw new Error('Dịch vụ LIVE chưa sẵn sàng.');}
   if(!response.ok)throw Object.assign(new Error(result.error||'Không thể kết nối LIVE.'),{status:response.status});
   return result;
@@ -149,7 +155,9 @@ export function renderBroadcaster(app){
     }
     start.disabled=!media||attempted||!!portrait?.matches;
   };
-  portrait?.addEventListener('change',orient);orient();
+  if(portrait?.addEventListener)portrait.addEventListener('change',orient);
+  else portrait?.addListener(orient);
+  orient();
   const release=()=>{
     media?.getTracks().forEach(t=>t.stop());media=null;video.srcObject=null;
     releaseLock?.();releaseLock=null;orient();

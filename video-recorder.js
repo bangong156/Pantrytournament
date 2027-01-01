@@ -1,3 +1,5 @@
+import {withVideoTimeout} from './video-timeout.js';
+
 // Record independently of WHIP. Spool chunks to disk while the match is live,
 // then send a bounded window at a time, leaving the upstream free for LIVE.
 const CHUNK=8*1024*1024;
@@ -14,13 +16,13 @@ export async function uploadRecording(url,file,progress,request=fetch,delay=wait
     try{
       const options={redirect:'error',credentials:'omit'};
       if(!offset||retries){
-        offset=readOffset(await request(url,{...options,method:'HEAD',headers:resumable,signal:AbortSignal.timeout(15000)}));
+        offset=readOffset(await withVideoTimeout(15000,signal=>request(url,{...options,method:'HEAD',headers:resumable,signal})));
         if(offset===file.size)break;
       }
       const end=Math.min(offset+CHUNK,file.size);
       const part=await file.slice(offset,end);
-      const next=readOffset(await request(url,{...options,method:'PATCH',headers:{...resumable,'Upload-Offset':String(offset),
-        'Content-Type':'application/offset+octet-stream'},body:part,signal:AbortSignal.timeout(120000)}));
+      const next=readOffset(await withVideoTimeout(120000,signal=>request(url,{...options,method:'PATCH',headers:{...resumable,'Upload-Offset':String(offset),
+        'Content-Type':'application/offset+octet-stream'},body:part,signal})));
       if(next!==end)throw new Error('Cần đồng bộ lại bản ghi.');
       offset=next;retries=0;progress(Math.floor(offset/file.size*100));
     }catch(error){
@@ -48,9 +50,9 @@ function transaction(db,mode,command){
 }
 function diskFile(db,id,sizes,type){
   const offsets=[0];
-  for(const size of sizes)offsets.push(offsets.at(-1)+size);
+  for(const size of sizes)offsets.push(offsets[offsets.length-1]+size);
   return {
-    size:offsets.at(-1),
+    size:offsets[offsets.length-1],
     async slice(from,to){
       const parts=[];
       for(let i=0;i<sizes.length&&offsets[i]<to;i++){

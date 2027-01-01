@@ -94,7 +94,11 @@ test('group renderer mounts a court selector for every Admin/Staff match indepen
  for(const role of ['admin','staff','player'])for(const basic of [false,true]){
   const matches=[{id:'uuid-match',group_id:'g',match_code:'A01',court_number:3,status:'scheduled'},
    {id:42,group_id:'g',match_code:'A02',court_number:null,status:'playing'}];
-  const hosts=[];const work={set innerHTML(html){
+  const hosts=[];const work={
+   querySelector(selector){ // The single group fixture has no group switcher.
+    assert.equal(selector,'.match-switch');assert.doesNotMatch(this.html,/class="match-switch"/);return null;
+   },
+   set innerHTML(html){
    this.html=html;hosts.splice(0,hosts.length,...[...html.matchAll(/data-group-court="([^"]+)"/g)].map(m=>({dataset:{groupCourt:m[1]},children:[],append(node){this.children.push(node)}})));
   }};
   const db={event:{id:'e'},from(table){const q={select(){return q},eq(){return q},order(){return q},then(resolve){return Promise.resolve({data:table==='matches'?matches:table==='groups'?[{id:'g',name:'A'}]:[]}).then(resolve)}};return q}};

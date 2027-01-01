@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {bindLiveShade} from '../live-shade.js';
 
-function fixture(t) {
+function fixture(t,native=true) {
   t.mock.timers.enable({apis:['setTimeout']});
   const doc = new EventTarget(), button = {}, option = {checked:true};
   const dialog = {
@@ -11,9 +11,32 @@ function fixture(t) {
     showModal(){assert.equal(this.open,false);this.open=true},
     close(){this.open=false}
   };
+  if (!native) {
+    delete dialog.showModal;
+    delete dialog.close;
+    const attrs = new Set();
+    dialog.hasAttribute = key => attrs.has(key);
+    dialog.setAttribute = key => attrs.add(key);
+    dialog.removeAttribute = key => attrs.delete(key);
+  }
   const setLive = bindLiveShade(dialog,option);
   return {setLive, dialog, option, button, doc, tick:ms=>t.mock.timers.tick(ms)};
 }
+
+test('phones without native dialogs can show, dismiss and stop the local shade', t => {
+  const {setLive,dialog,tick,button} = fixture(t,false);
+  setLive(true);
+  tick(29_999);
+  assert.equal(dialog.hasAttribute('open'),false);
+  tick(1);
+  assert.equal(dialog.hasAttribute('open'),true);
+  button.onclick();
+  assert.equal(dialog.hasAttribute('open'),false);
+  tick(30_000);
+  assert.equal(dialog.hasAttribute('open'),true);
+  setLive(false);
+  assert.equal(dialog.hasAttribute('open'),false);
+});
 
 test('dark screen starts 30 seconds into confirmed LIVE, even with repeated heartbeats', t => {
   const {setLive,dialog,tick,button} = fixture(t);

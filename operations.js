@@ -1,6 +1,7 @@
 import { suggestMatches } from './smart-calling.js';
 import { competitionClient } from './event-scope.js';
 import { courtLabel, courtOptions, assignCourt } from './match-courts.js';
+import {withVideoTimeout} from './video-timeout.js';
 import './operations.css';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
 export function readiness(teams){
@@ -123,7 +124,7 @@ export async function mountOperations({client,event,tournament,tab,allowed,isCur
     if(isCurrent()){await refresh();if(failure)host.querySelector('[data-ops-error]').textContent=failure}
    });
    body.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openMatch(matches.find(m=>m.id===b.dataset.open)));
-   fetch('/.netlify/functions/video-playback?'+new URLSearchParams({tournament_id:tournament.id,event_id:event.id}),{cache:'no-store',signal:AbortSignal.timeout(12000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(result=>{if(!body.isConnected||!isCurrent())return;const ids=new Set((result.streams||[]).map(s=>s.match_id).filter(id=>matches.some(m=>m.id===id)));body.querySelector('[data-ops-live-count]').textContent=`🔴 ${ids.size} LIVE`;body.querySelectorAll('[data-ops-live]').forEach(el=>el.textContent=ids.has(el.dataset.opsLive)?'🔴 LIVE':'')}).catch(()=>{if(body.isConnected)body.querySelector('[data-ops-live-count]').textContent='Chưa tải được LIVE'});
+   withVideoTimeout(12000,signal=>fetch('/.netlify/functions/video-playback?'+new URLSearchParams({tournament_id:tournament.id,event_id:event.id}),{cache:'no-store',signal}).then(r=>{if(!r.ok)throw Error();return r.json()})).then(result=>{if(!body.isConnected||!isCurrent())return;const ids=new Set((result.streams||[]).map(s=>s.match_id).filter(id=>matches.some(m=>m.id===id)));body.querySelector('[data-ops-live-count]').textContent=`🔴 ${ids.size} LIVE`;body.querySelectorAll('[data-ops-live]').forEach(el=>el.textContent=ids.has(el.dataset.opsLive)?'🔴 LIVE':'')}).catch(()=>{if(body.isConnected)body.querySelector('[data-ops-live-count]').textContent='Chưa tải được LIVE'});
   }
  };
  const edit=team=>{

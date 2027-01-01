@@ -1,6 +1,7 @@
 import {post,cameraFeed,keepAwake,publisher} from './video-ui.js';
 import {bindLiveShade} from './live-shade.js';
 import {cameraRooms} from './live-rooms.js';
+import {withVideoTimeout} from './video-timeout.js';
 import './live-camera.css';
 import {restoreRecordings} from './video-recorder.js';
 
@@ -15,7 +16,7 @@ export function renderLiveDevice(app){
     <div class="cam-brand"><a href="/">THE PANTRY</a><span>CAMERA LIVE</span></div>
     <form class="cam-join">
       <small>THIẾT BỊ PHÁT</small><h1>Kết nối camera</h1>
-      <p data-room-info role="status">Dùng mã 8 chữ số từ mục Camera LIVE. Danh sách giải tự cập nhật.</p>
+      <p data-room-info role="status">Nhập mã 8 chữ số từ Camera LIVE của giải. Danh sách giải tự cập nhật.</p>
       <label>Giải đấu<select required name="tournament"><option value="">Đang tìm giải…</option></select></label>
       <div class="cam-fields">
         <label>Số máy<select name="slot">${Array.from({length:10},(_,i)=>'<option value="'+(i+1)+'">'+slotName(i+1)+'</option>').join('')}</select></label>
@@ -99,7 +100,7 @@ export function renderLiveDevice(app){
     const current=device,ready=!!media&&!portrait.matches;
     polling=true;
     try{
-      const result=await post('video-device',deviceRequest('poll'),null,AbortSignal.timeout(23000));
+      const result=await withVideoTimeout(23000,signal=>post('video-device',deviceRequest('poll'),null,signal));
       if(current!==device||closing||session)return;
       $('[data-slot]').textContent=slotName(device.slot)+(result.court?' · Sân '+result.court+' · Tự động':' · Thủ công');
       if(ready&&media&&!portrait.matches&&result.assignment)begin(result.assignment);
@@ -158,7 +159,9 @@ export function renderLiveDevice(app){
     catch(e){if(e.status===403)reset();else{say(e.message);controls();}}
     finally{closing=false;leave.disabled=false;schedule();}
   };
-  portrait.addEventListener('change',()=>{controls();schedule(0);});
+  const orient=()=>{controls();schedule(0);};
+  if(portrait.addEventListener)portrait.addEventListener('change',orient);
+  else portrait.addListener(orient);
   window.addEventListener('pagehide',()=>{
     closing=true;clearTimeout(timer);session?.stop('',true);release();
   });
