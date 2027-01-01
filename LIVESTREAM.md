@@ -10,6 +10,12 @@
 6. Với đôi và MLP Mini, chọn sân cùng lúc với người giao bóng. Với knockout, bấm **Bắt đầu trận** trong bảng điểm, mỗi lần cộng trừ điểm được lưu ngay. Với MLP cơ bản, bấm **Bắt đầu trận MLP** trước game đầu. Bảng điểm là tổng số game thắng. Máy tiếp tục quay qua tỉ số 2–2 và DreamBreaker.
 7. Khi trọng tài hoàn tất trận, thiết bị dừng theo mốc kết thúc cộng 5 giây rồi chờ trận tiếp theo trên cùng sân. Mạng chậm hoặc điện thoại chạy nền có thể làm trễ. Dùng **Dừng phiên** hoặc **Dừng LIVE** để bỏ qua phần còn lại của riêng trận này. Nút **Phát lại trận này** cho phép điều hành tiếp tục. Đổi sân hay chuyển sang **Thủ công** khi máy đã dừng. Nếu dùng thủ công, chọn nội dung, trận rồi bấm **Gán và phát**. Cuối buổi, tắt camera và ngắt máy.
 
+## Màn hình đen trên điện thoại quay
+
+Sau 30 giây **Đang LIVE**, điện thoại hiện nền đen kèm chỉ báo phát. Chạm một lần để xem camera và bảng điểm trong 30 giây. Bỏ chọn **Màn hình đen sau 30 giây LIVE** nếu cần theo dõi khung hình liên tục. Khi chờ trận, mất kết nối hoặc chốt tỉ số, màn hình tự hiện lại.
+
+Giữ trang camera ở phía trước và không khóa điện thoại. Lớp đen chỉ phủ phần hiển thị trên máy quay. Video phát và bản ghi vẫn lấy hình trực tiếp từ camera.
+
 ## Ghi hình và xem lại
 
 Máy ghi từng phần bằng MediaRecorder vào IndexedDB. Sau khi dừng, máy tải trực tiếp từng phần lên Cloudflare Stream qua tus. Có thể gán trận mới trong lúc tải. Khán giả mở **LIVE** của giải, chọn trận và bấm **Xem LIVE** hoặc **Xem lại**. Khi đang xem trực tiếp có thể chuyển sân.

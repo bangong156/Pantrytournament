@@ -1,4 +1,5 @@
 import {post,cameraFeed,keepAwake,publisher} from './video-ui.js';
+import {bindLiveShade} from './live-shade.js';
 import './live-camera.css';
 import {restoreRecordings} from './video-recorder.js';
 
@@ -20,7 +21,7 @@ export function renderLiveDevice(app){
         <label>Mã kết nối<input name="code" inputmode="numeric" autocomplete="off" maxlength="8" required pattern="[0-9]{8}" placeholder="8 chữ số"></label>
       </div>
       <label class="cam-opt"><input name="recording" type="checkbox" checked> Ghi hình và đăng video xem lại công khai</label>
-      <p class="cam-hint">Khi được gắn sân và bật camera, máy tự phát hình và âm thanh khi trọng tài bắt đầu trận. Giữ trang mở đến khi tải video xong.</p>
+      <p class="cam-hint">Khi được gắn sân và bật camera, máy tự phát hình và âm thanh khi trọng tài bắt đầu trận. Giữ trang mở và không khóa màn hình đến khi tải video xong.</p>
       <button type="submit" disabled>Kết nối máy</button>
       <button type="button" class="cam-plain" data-refresh>Tải lại danh sách</button>
       <p class="cam-error" role="alert"></p>
@@ -30,19 +31,28 @@ export function renderLiveDevice(app){
       <div class="cam-tools">
         <small data-slot></small><h2 data-cup></h2>
         <div data-state role="status"></div><p data-help></p>
+        <label class="cam-opt"><input type="checkbox" data-auto-shade checked> Màn hình đen sau 30 giây LIVE</label>
         <button data-arm>Bật camera và cho phép phát</button>
         <button class="cam-danger" data-stop hidden>Dừng LIVE</button>
         <button class="cam-plain" data-leave>Ngắt máy</button>
       </div>
     </section>
     <div class="cam-clips" role="status"></div>
-  </main>`;
+  </main>
+  <dialog class="cam-shade" aria-label="Camera đang phát trực tiếp">
+    <button type="button"><strong>Đang LIVE</strong><span>Chạm để xem camera</span></button>
+  </dialog>`;
   const $=selector=>app.querySelector(selector);
   const form=$('form'),select=form.elements.tournament,submit=$('[type=submit]'),error=$('.cam-error');
   const stage=$('.cam-stage'),video=$('video'),arm=$('[data-arm]'),leave=$('[data-leave]'),stop=$('[data-stop]');
   const help=$('[data-help]'),score=$('[data-score]'),status=$('[data-state]');
   const portrait=matchMedia('(orientation: portrait) and (pointer: coarse)');
-  const say=text=>{status.textContent=text;status.classList.toggle('is-live',text==='● Đang LIVE');};
+  const setLiveShade=bindLiveShade($('.cam-shade'),$('[data-auto-shade]'));
+  const say=text=>{
+    const live=text==='● Đang LIVE';
+    status.textContent=text;status.classList.toggle('is-live',live);
+    setLiveShade(live);
+  };
   let device,media,session,releaseLock,timer,polling=false,closing=false;
   const list=async()=>{
     submit.disabled=true;error.textContent='';select.replaceChildren(new Option('Đang tìm giải…',''));
@@ -65,6 +75,7 @@ export function renderLiveDevice(app){
     else if(portrait.matches)help.textContent='Xoay ngang máy. LIVE vẫn tiếp tục.';
   };
   const release=()=>{
+    setLiveShade(false);
     media?.getTracks().forEach(track=>track.stop());media=null;video.srcObject=null;
     releaseLock?.();releaseLock=null;
   };
