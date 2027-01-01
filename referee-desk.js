@@ -73,10 +73,10 @@ export async function deskLogin(app,client,enter,esc){
     ${rows.filter(m=>m.stage===current).map(m=>{
      const side=i=>esc(sourceLabel(m,i,rows,names))
      const live=m.status==='playing',done=m.status==='completed'
-     const label=done?'Kết thúc':live?'LIVE':playable(m)?'Vào trận →':'Chờ đủ đội'
-     return `<button class="desk-fixture secondary" type="button" ${playable(m)?'data-ko-referee="'+esc(m.id)+'"':'disabled'}>
+     const label=done?'Kết thúc':live?'Tiếp tục chấm điểm':playable(m)?'Vào trận →':'Chờ đủ đội'
+     return `<button class="desk-fixture secondary ref-match ref-scheduled ${live?'ref-playing':''}" type="button" ${playable(m)?'data-ko-referee="'+esc(m.id)+'"':'disabled'}>
       <span><b>${esc(m.match_code)}${m.court_number?' · Sân '+esc(m.court_number):''}</b><strong>${live||done?esc(m.team1_score??0)+' – '+esc(m.team2_score??0)+' · ':''}${label}</strong></span>
-      ${side(1)}<br>${side(2)}</button>`
+      <div class="ref-match-teams">${side(1)} <em>vs</em> ${side(2)}</div></button>`
     }).join('')}`
    ko.querySelector('.desk-round-head button').onclick=refresh
    ko.querySelectorAll('.desk-rounds button').forEach((btn,i)=>btn.onclick=()=>{current=available[i];draw()})

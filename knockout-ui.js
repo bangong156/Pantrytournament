@@ -397,57 +397,116 @@ export function bindPublicKnockoutReferee(client,eventId,onSaved,root=document){
    if(teamError)throw teamError;
    const names=Object.fromEntries(teams.map(t=>[t.id,t.name])),scores=[match.team1_score??0,match.team2_score??0];
    const {data:cup}=await client.from('tournaments').select('court_count').eq('id',match.tournament_id).maybeSingle();
-   const overlay=document.createElement('div');overlay.className='overlay';overlay.dataset.koScoring='1';
-   overlay.innerHTML=`<section class="modal" role="dialog" aria-modal="true" aria-label="Trọng tài knockout"><div class="modalhead"><h2>⚖ ${esc(match.match_code)}</h2><button type="button" class="x">×</button></div><div data-ko-court></div><div class="scorekeeper-teams">${[0,1].map(i=>`<section class="scorekeeper-team"><b>${esc(names[i===0?match.team1_id:match.team2_id])}</b><div class="scorekeeper-score" data-public-ko-score="${i}">${scores[i]}</div><div class="scorekeeper-actions"><button type="button" class="scorekeeper-plus" data-team="${i}" data-delta="1">＋</button><button type="button" class="scorekeeper-minus" data-team="${i}" data-delta="-1">−</button></div></section>`).join('')}</div><button type="button" data-finish>Kết thúc · Lưu tỉ số</button><p role="alert"></p></section>`;
-   document.body.append(overlay);overlay.querySelector('.x').onclick=()=>{overlay.remove();if(root.hasAttribute?.('data-desk-ko'))onSaved()};
-   const courtHost=overlay.querySelector('[data-ko-court]'),finish=overlay.querySelector('[data-finish]');
-   const feedback=overlay.querySelector('[role=alert]'),points=overlay.querySelectorAll('[data-team]');
-   let saving=false;
-   const paint=()=>{
-    const waiting=match.status==='scheduled';
-    courtHost.innerHTML=waiting?refereeCourtPicker(match,cup?.court_count)+'<button type="button" data-ko-start>Bắt đầu trận</button>':
-      '<b>'+courtLabel(match.court_number)+(match.status==='playing'?' · Đang đánh':' · Đã kết thúc')+'</b>';
-    const start=courtHost.querySelector('[data-ko-start]');
-    if(start)start.onclick=()=>{
-     const court=courtHost.querySelector('select');
-     if(!court.reportValidity())return;
-     step(null,null,Number(court.value)||null);
-    };
-    points.forEach(b=>b.disabled=waiting);
-    finish.disabled=waiting;
-    scores.forEach((value,i)=>{overlay.querySelector(`[data-public-ko-score="${i}"]`).textContent=value;});
-   };
-   async function step(team,delta,court){
+   const overlay=document.createElement('dialog');
+   overlay.className='ko-ref-screen';overlay.setAttribute('aria-label','Trọng tài knockout');
+   const sides=[match.team1_id,match.team2_id].map(id=>esc(names[id]));
+   const args={p_code:code,p_event:eventId,p_match:match.id};
+   const labels={choose:'Chọn sân để kiểm tra camera',ready:'Camera sẵn sàng · Tự phát khi bắt đầu',waiting:'Đang chờ tín hiệu video…',live:'● LIVE · Camera đang phát',missing:'Chưa gán camera cho sân này',offline:'Camera mất kết nối · Mở lại trang LIVE trên máy quay',disarmed:'Camera chưa sẵn sàng · Kiểm tra máy quay',paused:'Video đã dừng thủ công',busy:'Sân này đang có trận khác',unknown:'Chưa kiểm tra được camera'};
+   const $=sel=>overlay.querySelector(sel);
+   let saving=false,sequence=0,timer,selected=match.court_number,cam='unknown',lastTap=0;
+   document.body.append(overlay);
+   function close(refresh){
+    clearInterval(timer);sequence++;overlay.close?.();overlay.remove();
+    if(refresh||root.hasAttribute?.('data-desk-ko'))onSaved();
+   }
+   overlay.oncancel=e=>{e.preventDefault();if(!saving)close(false)};
+   async function checkCamera(){
+    if(!overlay.isConnected){clearInterval(timer);return}
+    const seq=++sequence;
+    let status='choose';
+    if(selected){
+     try{const {data,error}=await client.rpc('pantry_ko_camera',{...args,p_court:selected});status=error?'unknown':data}
+     catch{status='unknown'}
+    }
+    if(seq!==sequence||!overlay.isConnected)return;
+    cam=status;
+    if(status==='ended'){close(true);return}
+    const el=$('[data-camera]');
+    el.textContent=labels[cam]||labels.unknown;el.dataset.camera=cam;
+   }
+   function paint(){
+    const waiting=match.status==='scheduled',playing=match.status==='playing';
+    overlay.innerHTML=`<main class="scorekeeper-shell">
+     <header class="scorekeeper-header"><button class="ghost" data-back>← Danh sách</button>
+     <div><b>${esc(match.match_code)} · ${esc(knockoutLabel(match.stage))}</b><small>Knockout · ${courtLabel(match.court_number)||'Chưa xếp sân'}</small></div>
+     <strong>${waiting?'Chưa bắt đầu':playing?'Đang đánh':'Đã kết thúc'}</strong></header>
+     <div class="scorekeeper-content">
+     ${waiting?`<article class="ref-match ref-scheduled">
+      <div class="ref-match-teams">${sides[0]} <span>vs</span> ${sides[1]}</div>
+      <div class="ref-start-options"><label>Đích điểm <input type="number" inputmode="numeric" min="1" max="999" required data-ref-target value="${Number(match.score_target)||11}"></label>
+      <label class="ref-win-two"><input type="checkbox" data-two ${match.started_at&&match.win_by_two?'checked':''}> Thắng cách 2 điểm</label></div>
+      ${refereeCourtPicker(match,cup?.court_count)}</article>`:
+      `<div class="scorekeeper-rules"><span>ĐÍCH ${Number(match.score_target)||11} ĐIỂM</span><span>THẮNG CÁCH ${match.win_by_two?2:1}</span></div>`}
+     ${waiting||playing?'<p data-camera role="status">Đang kiểm tra camera…</p>':''}
+     ${waiting?'<button class="ref-start-button" data-ko-start>BẮT ĐẦU TRẬN NÀY</button>':
+      `<div class="scorekeeper-teams">${sides.map((name,i)=>`<section class="scorekeeper-team">
+       <div class="scorekeeper-team-name">${name}</div><div class="scorekeeper-score" data-public-ko-score="${i}">${scores[i]}</div>
+       <div class="scorekeeper-actions"><button class="scorekeeper-plus" data-team="${i}" data-delta="1" aria-label="Cộng điểm ${name}">＋</button>
+       <button class="scorekeeper-minus" data-team="${i}" data-delta="-1" aria-label="Trừ điểm ${name}">− <span>Hoàn tác</span></button></div></section>`).join('')}</div>
+       <button class="scorekeeper-finish" data-finish>${playing?'KẾT THÚC TRẬN':'Lưu kết quả'}</button><p class="scorekeeper-hint"></p>`}
+     <div class="scorekeeper-feedback" role="alert"></div></div></main>`;
+    $('[data-back]').onclick=()=>close(false);
+    if(waiting){
+     const court=$('select');
+     court.querySelector('option[value="0"]')?.remove();
+     court.onchange=()=>{selected=Number(court.value)||null;cam='unknown';$('[data-camera]').textContent='Đang kiểm tra camera…';checkCamera()};
+     $('[data-ko-start]').onclick=async()=>{
+      const target=$('[data-ref-target]');
+      if(!court.reportValidity()||!target.reportValidity()||!selected||saving)return;
+      if(cam==='busy'){feedback('Hãy chọn sân khác hoặc kết thúc trận đang đánh.');return}
+      if(cam!=='ready'&&!confirm((labels[cam]||labels.unknown)+'. Vẫn bắt đầu chấm điểm trên sân '+selected+'?'))return;
+      await write('pantry_ko_start',{p_target:Number(target.value),p_two:$('[data-two]').checked,p_court:selected,p_previous:match.court_number??null});
+     };
+    }else{
+     overlay.querySelectorAll('[data-team]').forEach(b=>b.onclick=()=>{
+      const i=Number(b.dataset.team),delta=Number(b.dataset.delta);
+      if(saving||scores[i]+delta<0||Date.now()-lastTap<400)return;
+      lastTap=Date.now();
+      if(playing)return write('pantry_knockout_referee_live',{p_team:i+1,p_delta:delta,p_court:selected,p_previous:selected});
+      scores[i]+=delta;update();
+     });
+     $('[data-finish]').onclick=async()=>{
+      if(saving||scores[0]===scores[1]||!confirm('Xác nhận '+match.match_code+' · '+names[match.team1_id]+' '+scores.join(' – ')+' '+names[match.team2_id]+'?'))return;
+      lock(true);
+      try{
+       const {error}=await client.rpc('pantry_knockout_referee_score',{...args,p_expected_revision:revision,p_expected_score_version:match.score_version,p_score1:scores[0],p_score2:scores[1]});
+       if(error)throw error;
+       close(true);
+      }catch(error){lock(false);feedback(error.message)}
+     };
+     update();
+    }
+    if(waiting||playing)checkCamera();
+   }
+   function feedback(message){$('[role=alert]').textContent=message}
+   function update(){
+    if(!$('[data-finish]'))return;
+    scores.forEach((score,i)=>{
+     $('[data-public-ko-score="'+i+'"]').textContent=score;
+     $('[data-team="'+i+'"][data-delta="-1"]').disabled=score===0;
+    });
+    const ready=match.status==='completed'?scores[0]!==scores[1]:Math.max(...scores)>=(match.score_target||11)&&Math.abs(scores[0]-scores[1])>=(match.win_by_two?2:1);
+    $('[data-finish]').disabled=!ready;
+    $('.scorekeeper-hint').textContent=ready?'':match.status==='completed'?'Trận knockout không được hòa.':'Đạt đích điểm và đủ cách biệt để kết thúc trận.';
+   }
+   function lock(on){
+    saving=on;overlay.querySelectorAll('button,select,input').forEach(b=>b.disabled=on);
+    if(!on)update();
+    feedback(on?'Đang lưu…':'');
+   }
+   async function write(rpc,params){
     if(saving)return;
-    saving=true;feedback.textContent='Đang lưu…';
-    overlay.querySelectorAll('button,select').forEach(b=>b.disabled=true);
+    lock(true);
     try{
-     const {data,error}=await client.rpc('pantry_knockout_referee_live',{p_code:code,p_event:eventId,p_match:match.id,
-       p_revision:revision,p_version:match.score_version,p_court:court,p_previous:match.court_number??null,p_team:team,p_delta:delta});
+     const {data,error}=await client.rpc(rpc,{...args,p_revision:revision,p_version:match.score_version,...params});
      if(error)throw error;
      Object.assign(match,data);scores[0]=data.team1_score;scores[1]=data.team2_score;
-     feedback.textContent='';
-    }catch(error){feedback.textContent=error.message;}
-    finally{saving=false;overlay.querySelector('.x').disabled=false;paint();}
+     if(rpc==='pantry_ko_start'){selected=match.court_number;paint()}
+     lock(false);
+    }catch(error){lock(false);feedback(error.message)}
    }
-   points.forEach(b=>b.onclick=()=>{
-    const i=Number(b.dataset.team),delta=Number(b.dataset.delta);
-    if(saving||scores[i]+delta<0)return;
-    if(match.status==='playing')return step(i+1,delta,match.court_number??null);
-    // A completed result is still edited locally and confirmed once.
-    if(match.status==='completed'){scores[i]+=delta;paint();}
-   });
-   paint();
-   overlay.querySelector('[data-finish]').onclick=async()=>{
-    const feedback=overlay.querySelector('[role=alert]');
-    if(scores[0]===scores[1]){feedback.textContent='Trận knockout không được hòa.';return}
-    feedback.textContent='';
-    const buttons=overlay.querySelectorAll('button');buttons.forEach(b=>b.disabled=true);
-    try{
-     const {error}=await client.rpc('pantry_knockout_referee_score',{p_code:code,p_event:eventId,p_match:match.id,p_expected_revision:revision,p_expected_score_version:match.score_version,p_score1:scores[0],p_score2:scores[1]});
-     if(error)throw error;overlay.remove();await onSaved();
-    }catch(error){overlay.querySelector('[role=alert]').textContent=error.message;buttons.forEach(b=>b.disabled=false)}
-   };
+   paint();if(overlay.showModal)overlay.showModal();else overlay.setAttribute('open','');
+   if(match.status!=='completed')timer=setInterval(()=>{if(!document.hidden&&!saving)checkCamera()},5000);
   }catch(error){alert(error.message)}finally{button.disabled=false}
  });
 }

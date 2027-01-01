@@ -37,3 +37,14 @@
 .desk-fixture strong{color:#416024;font-size:13px}
 .desk-login button.desk-fixture:disabled{opacity:.68}
 [data-ko-court]{display:grid;gap:8px;margin:12px 0}
+body:has(.ko-ref-screen[open]){overflow:hidden}
+dialog.ko-ref-screen{width:100%;height:100dvh;max-width:none;max-height:none;padding:0;margin:0;border:none;overscroll-behavior:contain;background:#f3f1e9}
+.ko-ref-screen [data-camera]{padding:10px 14px;border-radius:12px;text-align:center;background:#fff0d3;color:#744510;font-weight:750;font-size:14px}
+.ko-ref-screen [data-camera=ready]{background:#dfefd6;color:#27491e}
+.ko-ref-screen [data-camera=live]{background:#b4232c;color:white}
+.ko-ref-screen .ref-court{display:grid;gap:8px;margin-top:16px}
+.ko-ref-screen select,.ko-ref-screen .ref-start-button{width:100%;min-height:50px;font-size:16px}
+.ko-ref-screen .scorekeeper-header strong{font-size:13px}
+.desk-fixture .ref-match-teams{margin:10px 0 0;font-size:16px;overflow-wrap:anywhere}
+.desk-fixture em{font-size:13px;color:#687458;padding:0 4px}
+dialog.ko-ref-screen[open]{display:block;position:fixed;inset:0;z-index:99999;overflow:auto;height:100vh;height:100dvh}
