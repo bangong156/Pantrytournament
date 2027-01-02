@@ -180,15 +180,24 @@
  .public-hub-tabs button.public-hub-tab-active{background:#344326!important;color:#fff!important;box-shadow:none}
 }
 
-/* Keep the six dashboard shortcuts inside the header when the calculator is available. */
+/* Only the public home has the test shortcut. Keep six items per header. */
+#homepageGuide .test-entry{
+ display:none;align-items:center;justify-content:center;min-height:40px;padding:8px 12px;
+ background:#d9ef9e;color:#26391c;font-size:12px;font-weight:800;text-decoration:none;border-radius:10px
+}
+body:has(#app > .public-home-header) #homepageGuide .test-entry{display:inline-flex}
+body:not(:has(#app > .public-home-header)) #homepageGuide .test-entry{display:none!important}
 @media(min-width:1051px){
+ body:has(#app > .public-home-header) #homepageGuide,
  body:has(#app > .dashboard-header) #homepageGuide:has(#budgetButton:not([hidden])){
   width:max-content;padding:0!important
  }
 }
 @media(min-width:1051px) and (max-width:1365px){
+ body:has(#app > .public-home-header) #homepageGuide,
  body:has(#app > .dashboard-header) #homepageGuide:has(#budgetButton:not([hidden])){
   display:grid!important;grid-template-columns:repeat(3,max-content)
  }
- body:has(#budgetButton:not([hidden])) #app > .dashboard-header{min-height:94px}
+ #app > .public-home-header,body:has(#budgetButton:not([hidden])) #app > .dashboard-header{min-height:94px}
+ body:has(#app > .public-home-header) #homepageGuide{top:4px}
 }

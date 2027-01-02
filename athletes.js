@@ -1,6 +1,8 @@
 import {teamURL} from './public-links.js'
 import './registration.css';
 import {duplicate,fmt} from './registration-tools.js';
+import {openRatingTest} from './rating-test.js';
+import './rating-test.css';
 import './athlete-workspace.css';
 import {bindAthleteRegistration} from './athlete-registration.js';
 import {createPhAthleteDirectory,bindPortraitZoom,showGreenTick} from './ph-athlete-directory.js';
@@ -81,8 +83,8 @@ async function upload(file){
  if(error)throw error;
  return db.storage.from('pantry-athlete-portraits').getPublicUrl(path).data.publicUrl;
 }
-function profileFields(form){
- const field=key=>form.elements.namedItem(key).value.trim();
+function profileFields(form,preset={}){
+ const field=key=>(preset[key]??form.elements.namedItem(key).value).trim();
  const full_name=field('full_name');
  if(full_name.length<2)throw Error('Vui lòng nhập họ và tên thật.');
  const phone=field('phone').replace(/[\s().-]/g,'');
@@ -93,6 +95,12 @@ function profileFields(form){
  // The existing registration API stores the contact number under this legacy key.
  return {full_name,nickname:field('nickname'),gender:field('gender'),pvna_phone:phone,self_rating};
 }
+async function submitProfile(form,preset){
+ const profile=profileFields(form,preset);
+ profile.portrait_url=await upload(form.elements.portrait.files[0]);
+ const {error}=await db.rpc('pantry_register_athlete',{p_profile:profile,p_entries:[]});
+ if(error)throw error;
+}
 $('registerForm').onsubmit=async ev=>{
  ev.preventDefault();
  const form=ev.currentTarget,button=$('submitRegistration'),message=$('message');
@@ -100,10 +108,7 @@ $('registerForm').onsubmit=async ev=>{
  button.disabled=true;
  button.textContent='Đang gửi…';
  try{
-  const profile=profileFields(form);
-  profile.portrait_url=await upload(form.elements.portrait.files[0]);
-  const {error}=await db.rpc('pantry_register_athlete',{p_profile:profile,p_entries:[]});
-  if(error)throw error;
+  await submitProfile(form);
   form.reset();
   message.style.color='#2c7335';
   message.textContent='Đã gửi hồ sơ. Hồ sơ sẽ lên bảng sau khi admin duyệt.';
@@ -296,9 +301,14 @@ $('adminAthleteEdit').onsubmit=async e=>{
  finally{button.disabled=false}
 };
 let directoryRead;
+function readDirectory(){
+ return directoryRead??=db.rpc('pantry_directory_cards').then(({data,error})=>{
+  if(error)throw error;
+  return data??[];
+ }).catch(error=>{directoryRead=null;throw error});
+}
 $('registerName').addEventListener('input',async()=>{
- directoryRead??=db.rpc('pantry_directory_cards').then(({data})=>data??[]);
- const same=duplicate(await directoryRead,$('registerName').value);
+ const same=duplicate(await readDirectory().catch(()=>[]),$('registerName').value);
  const warning=$('ptDuplicate');
  warning.replaceChildren();
  if(same){
@@ -338,8 +348,17 @@ async function showRecord(id){
  $('recordRegister').onclick=()=>registration.open({id:p.ph_id,name:p.display_name,directory:true});
  $('profileSection').scrollIntoView({block:'start'});
 }
+$('startRatingTest').onclick=()=>openRatingTest(readDirectory,submitProfile);
 function routeRecord(){
- if(location.hash==='#join'){
+ if(location.hash==='#test'){
+  tab('test');
+  openRatingTest(readDirectory,submitProfile,()=>{
+   if(location.hash==='#test'){
+    history.replaceState(null,'',location.pathname+location.search+'#list');
+    tab('ph');
+   }
+  });
+ }else if(location.hash==='#join'){
   tab('ph');
   void registration.open();
   $('eventRegistrationDialog').addEventListener('close',()=>{
