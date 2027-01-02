@@ -105,6 +105,11 @@ test('only a paired and armed phone can receive a scoped assignment, publish, fi
   const {recordings}=await f.videos();
   assert.equal(recordings.length,1);
   assert.equal(recordings[0].url,'https://customer-test.cloudflarestream.com/'+uid+'/iframe');
+  assert.equal(recordings[0].download_ready,false);
+  f.recording().archived_at=new Date().toISOString();
+  const [archived]=(await f.videos()).recordings;
+  assert.equal(archived.download_ready,true);
+  assert.equal(archived.archived_at,undefined);
   assert.equal(f.recording().upload_ciphertext,null);
   assert.doesNotMatch(JSON.stringify(recordings),/token|private|upload/);
 });

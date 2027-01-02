@@ -25,10 +25,42 @@ async function readStreams(scope,signal){
 
 const scoreboardMarkup='<div class="live-scoreboard" hidden aria-label="Tỉ số trận đấu"><div class="live-scoreboard-head"><span data-score-status></span><span data-score-code></span></div><div class="live-scoreboard-row"><span data-score-name="1"></span><strong data-score-value="1"></strong></div><div class="live-scoreboard-row"><span data-score-name="2"></span><strong data-score-value="2"></strong></div></div>';
 
+const replayURL=/^https:\/\/customer-[a-z0-9-]+\.cloudflarestream\.com\/[a-f0-9]{32}\/iframe$/;
+const playIcon='<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M5 4.8a1.8 1.8 0 0 1 2.7-1.56l12.1 7.2a1.8 1.8 0 0 1 0 3.12l-12.1 7.2A1.8 1.8 0 0 1 5 19.2Z"/></svg>';
+const downloadIcon='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>';
+
+// Stream serves the MP4 directly, so even a long match needs no in-memory Blob.
+function downloadControl(clip,label){
+  const ready=clip.download_ready===true;
+  const control=document.createElement(ready?'a':'button');
+  const action=ready?'Tải xuống':'Đang tạo MP4';
+  control.className='replay-download';
+  control.innerHTML=downloadIcon+'<span>'+action+'</span>';
+  control.setAttribute('aria-label',action+' · '+label);
+  control.title=action+' · '+label+' · MP4 gốc không kèm bảng điểm';
+  if(ready){
+    const code=label.replace(/[^a-z0-9_-]+/gi,'-').replace(/^-+|-+$/g,'').slice(0,60);
+    const name='Giaipantry-'+(code||'video')+'-'+clip.session_id.slice(0,8);
+    const url=new URL(clip.url);
+    url.pathname=url.pathname.replace(/\/iframe$/,'/downloads/default.mp4');
+    url.searchParams.set('filename',name);
+    control.href=url.href;
+    control.download=name+'.mp4';
+    control.target='_blank';
+    control.rel='noopener noreferrer';
+  }else{
+    control.type='button';
+    control.disabled=true;
+    control.dataset.pendingClip=clip.session_id;
+    control.dataset.clipLabel=label;
+  }
+  return control;
+}
+
 function openReplay(recording,label,scope){
-  if(!/^https:\/\/customer-[a-z0-9-]+\.cloudflarestream\.com\/[a-f0-9]{32}\/iframe$/.test(recording.url))return ()=>{};
+  if(!replayURL.test(recording.url))return ()=>{};
   const host=document.querySelector('#modal');
-  host.innerHTML='<div class="overlay video-overlay"><section class="modal public-video-player" role="dialog" aria-modal="true" aria-label="Xem lại trận đấu"><div class="modalhead"><h2></h2><button class="x" aria-label="Đóng">×</button></div><div class="replay-body"><div class="public-video-frame"><video controls playsinline preload="metadata"></video>'+scoreboardMarkup+'</div></div><div role="status" class="replay-note"></div></section></div>';
+  host.innerHTML='<div class="overlay video-overlay"><section class="modal public-video-player" role="dialog" aria-modal="true" aria-label="Xem Video trận đấu"><div class="modalhead"><h2></h2><button class="x" aria-label="Đóng">×</button></div><div class="replay-body"><div class="public-video-frame"><video controls playsinline preload="metadata"></video>'+scoreboardMarkup+'</div></div><div role="status" class="replay-note"></div></section></div>';
   const panel=host.querySelector('section'),body=panel.querySelector('.replay-body');
   const video=panel.querySelector('video'),card=panel.querySelector('.live-scoreboard');
   const note=panel.querySelector('.replay-note'),controller=new AbortController();
@@ -57,7 +89,8 @@ function openReplay(recording,label,scope){
     note.textContent=warning;
   };
   const stopScreen=mountVideoScreen(panel,close);
-  panel.querySelector('h2').textContent='Xem lại · '+label;
+  panel.querySelector('h2').textContent='Xem Video · '+label;
+  panel.querySelector('.x').before(downloadControl(recording,label));
   panel.querySelector('.x').onclick=close;
   panel.parentElement.onclick=e=>{if(e.target===panel.parentElement)close();};
   window.addEventListener('pagehide',close);
@@ -143,10 +176,16 @@ export function mountPublicVideo(scope,onStreams=()=>{},client){
         slot.append(button);
       }else slot.textContent=failed&&!clips.length?'Chưa xác định trạng thái video':'';
       clips.forEach((clip,i)=>{
-        const button=document.createElement('button');button.className='public-video-button replay-button';
-        button.textContent=clips.length===1?'XEM LẠI':'XEM LẠI · '+(clips.length-i);
-        button.onclick=()=>{closePlayer();closePlayer=openReplay(clip,label,scope);};
-        slot.append(button);
+        const part=clips.length===1?'':' · '+(clips.length-i);
+        const title=(label||'Trận đấu')+part;
+        const group=document.createElement('span');group.className='replay-actions';
+        const button=document.createElement('button');button.type='button';
+        button.className='public-video-button replay-button';
+        button.innerHTML=playIcon+'Xem Video'+part;
+        button.setAttribute('aria-label','Xem Video · '+title);
+        button.onclick=()=>{closePlayer();closePlayer=openReplay(clip,title,scope);};
+        group.append(button,downloadControl(clip,title));
+        slot.append(group);
       });
     }
     switcher.update(choices);
@@ -158,7 +197,14 @@ export function mountPublicVideo(scope,onStreams=()=>{},client){
       const result=await requestWithTimeout('/.netlify/functions/video-replay?'+new URLSearchParams(scope),
         {cache:'no-store',signal:controller.signal},async response=>response.ok?response.json():null);
       if(controller.signal.aborted||!Array.isArray(result?.recordings))return;
-      recordings=result.recordings;render(failed);
+      recordings=result.recordings.filter(clip=>clip&&typeof clip.session_id==='string'&&clip.session_id&&replayURL.test(clip.url));
+      render(failed);
+      // Enable the player's own download without interrupting the current video.
+      const pending=document.querySelector('#modal .public-video-player [data-pending-clip]');
+      if(pending?.dataset?.pendingClip){
+        const ready=recordings.find(clip=>clip.session_id===pending.dataset.pendingClip&&clip.download_ready);
+        if(ready)pending.replaceWith(downloadControl(ready,pending.dataset.clipLabel));
+      }
     }catch{ /* A replay outage must never affect live discovery. */ }
     finally{if(!controller.signal.aborted)replayTimer=setTimeout(replays,30000);}
   };

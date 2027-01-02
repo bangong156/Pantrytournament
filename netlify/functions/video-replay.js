@@ -45,7 +45,10 @@ export function createHandler(resolve=dependencies){
           try{
             const video=await checkReady(db,stream,row);
             if(video.status!=='ready'||!/^[a-f0-9]{32}$/.test(video.uid))return null;
+            // Playback can be ready before the MP4. The archive job verifies
+            // that Stream's downloadable file exists before setting archived_at.
             return {session_id:video.session_id,match_id:video.match_id,created_at:video.created_at,
+              download_ready:!!video.archived_at,
               url:cloudflareURL(video.player_origin+'/'+video.uid+'/iframe',{suffix:'/iframe'})};
           }catch{return null;}
         }));

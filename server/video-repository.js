@@ -118,7 +118,7 @@ export function videoRepository({url,key}){
     },
     async recordings(tid,eid){
       const [rows,matches]=await Promise.all([
-        db.from('match_video_recordings').select('session_id,uid,status,player_origin,match_id,created_at,next_check_at,attempt_started_at')
+        db.from('match_video_recordings').select('session_id,uid,status,player_origin,match_id,created_at,next_check_at,attempt_started_at,archived_at')
           .eq('event_id',eid).eq('tournament_id',tid).in('status',['ready','uploading']).order('created_at',{ascending:false}),
         db.from('matches').select('id').eq('event_id',eid).eq('tournament_id',tid)
       ]);

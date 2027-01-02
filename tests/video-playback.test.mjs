@@ -65,7 +65,7 @@ test('rechecks stop, expiry, input replacement and match ownership before exposi
 
 // Run the real browser module with a small DOM/WebRTC harness, without a camera or network.
 function browser(handler,intercept=()=>undefined){
-  const makeNode=()=>({children:[],textContent:'',setAttribute(name,value){this[name]=value;},append(child){this.children.push(child);},replaceChildren(){this.children=[];this.textContent='';}});
+  const makeNode=()=>({children:[],textContent:'',dataset:{},setAttribute(name,value){this[name]=value;},append(...children){this.children.push(...children);},replaceChildren(){this.children=[];this.textContent='';}});
   const slot={...makeNode(),dataset:{publicVideo:id,videoLabel:'A01'}};
   const video={srcObject:null,play:async()=>{}};
   const nodes={'video':video,'p':makeNode(),'[data-retry]':makeNode(),'h2':makeNode(),'.x':makeNode()};
@@ -106,6 +106,36 @@ function browser(handler,intercept=()=>undefined){
     run:code=>vm.runInContext(code,context)};
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
+
+test('each replay has its own play and download pair, with no download while the MP4 is pending',async()=>{
+  const f=fixture({status:'ended'});
+  const clip=(s,u,ready)=>({session_id:s,match_id:id,download_ready:ready,
+    url:'https://customer-test.cloudflarestream.com/'+u.repeat(32)+'/iframe'});
+  const recordings=[clip(other,'b',false),clip(id,'a',true),
+    {...clip(id,'c',true),match_id:other},
+    {...clip(id,'d',true),url:'https://example.net/'+'d'.repeat(32)+'/iframe'}];
+  const b=browser(f.handler,url=>url.includes('video-replay?')?{ok:true,json:async()=>({recordings})}:undefined);
+  b.run(`mountPublicVideo({tournament_id:'${id}',event_id:'${id}'},undefined,{})`);await settle();
+  assert.equal(b.slot.children.length,2);
+  const [play,pending]=b.slot.children[0].children;
+  assert.match(play.innerHTML,/<svg .*Xem Video · 2/);
+  assert.equal(pending.disabled,true);assert.equal(pending.href,undefined);
+  const download=b.slot.children[1].children[1];
+  assert.equal(download['aria-label'],'Tải xuống · A01 · 1');
+  assert.equal(download.href,'https://customer-test.cloudflarestream.com/'+'a'.repeat(32)+'/downloads/default.mp4?filename=Giaipantry-A01-1-11111111');
+  assert.equal(download.download,'Giaipantry-A01-1-11111111.mp4');
+  recordings[0].download_ready=true;
+  await b.tick(30000);
+  const next=b.slot.children[0].children[1];
+  assert.equal(next.href,'https://customer-test.cloudflarestream.com/'+'b'.repeat(32)+'/downloads/default.mp4?filename=Giaipantry-A01-2-22222222');
+  assert.equal(b.slot.children[1].children[1].href,download.href);
+  recordings.shift();await b.tick(30000);
+  assert.equal(b.slot.children.length,1);
+  assert.equal(b.slot.children[0].children[0]['aria-label'],'Xem Video · A01');
+  assert.equal(b.slot.children[0].children[1]['aria-label'],'Tải xuống · A01');
+  assert.equal(b.calls.some(c=>c.url.includes('default.mp4')),false);
+  b.run('stopPublicVideo()');
+});
 
 test('public card opens the match-specific inline player through Cloudflare WHEP and removes LIVE after stop',async()=>{
   const f=fixture(),b=browser(f.handler);

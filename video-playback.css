@@ -24,7 +24,48 @@
 .public-video-player [data-switch-court]{display:block;width:100%;max-width:100%;padding:10px 12px;font:inherit;font-size:16px;color:#23331d;background:#f3f5ef;border:1px solid #d8dfcc;border-radius:10px;margin:0 0 12px}
 .public-video-player [data-switch-court][hidden]{display:none}
 .public-video-player iframe{border:0;display:block;width:100%;aspect-ratio:16/9;max-height:70dvh;background:#111;border-radius:12px}
-.public-video-slot .replay-button{color:#2d4225;background:#e5efd5;margin:2px 4px}
+.public-video-slot .replay-actions{
+  display:inline-flex;vertical-align:middle;align-items:stretch;gap:6px;max-width:100%
+}
+.public-video-slot .replay-actions .replay-button,.public-video-slot .replay-actions .replay-download,
+.public-video-player .modalhead .replay-download{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;
+  width:auto;margin:0;padding:7px 11px;border-radius:10px;white-space:nowrap;
+  font:750 12px/1.2 system-ui,sans-serif;letter-spacing:normal;text-transform:none;
+  text-decoration:none;box-shadow:none;touch-action:manipulation
+}
+.public-video-slot .replay-actions .replay-button{
+  color:#263e1e;background:#e6efd7;border:1px solid #dce9cb
+}
+.public-video-slot .replay-actions .replay-button::before{content:none}
+.public-video-slot .replay-actions .replay-download{
+  color:#334c2d;background:#fff;border:1px solid #cedcc7
+}
+.public-video-slot .replay-actions .replay-button:hover{background:#d6e9bb}
+.public-video-slot .replay-actions a.replay-download:hover{background:#f0f6ea}
+.replay-actions svg,.public-video-player .replay-download svg{width:16px;height:16px;flex:none}
+.replay-actions :focus-visible,.public-video-player .replay-download:focus-visible{outline:3px solid #709047;outline-offset:2px}
+.replay-download:disabled{opacity:.7;cursor:wait}
+.public-video-slot.spectator-detail-live:not(:empty){
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin-bottom:16px
+}
+.spectator-detail-live .replay-actions :is(.replay-button,.replay-download){min-height:44px;font-size:14px}
+.knockout-card .public-video-slot:not(:empty){display:flex;flex-wrap:wrap;gap:5px}
+.knockout-card .public-video-slot .replay-actions :is(.replay-download,.replay-button){padding:6px 9px;font-size:11px;min-height:34px}
+.knockout-card .replay-download:not(:disabled) span{display:none}
+.public-video-player .modalhead .replay-download{
+  margin-left:auto;flex:none;min-height:40px;border:1px solid #ffffff38;background:#ffffff12;color:white;font-size:13px
+}
+.public-video-player .modalhead a.replay-download:hover{background:#ffffff26}
+.public-video-player .modalhead .replay-download + .x{flex:none}
+@media(max-width:440px){
+  .public-match-actions .public-video-slot .replay-actions :is(.replay-button,.replay-download){padding:7px 9px;gap:4px}
+  .public-video-player .modalhead .replay-download span{display:none}
+  .public-video-player .modalhead .replay-download svg{width:18px;height:18px}
+}
+@media(max-width:380px){
+  .public-match-actions .replay-download:not(:disabled) span{display:none}
+}
 
 .public-match-actions .public-video-slot:not(:empty){display:contents}
 .public-match-actions .public-video-slot:empty{display:none}
@@ -47,7 +88,7 @@ html:has(.video-overlay),body:has(.video-overlay){overflow:hidden}
 }
 .public-video-player .modalhead{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px;gap:8px}
 .public-video-player .modalhead h2{margin:0;color:inherit;font-size:17px;letter-spacing:normal;overflow-wrap:anywhere}
-.public-video-player .modalhead .x{min-width:40px;height:40px;padding:0;border:none;border-radius:50%;background:#ffffff18;color:white}
+.public-video-player .modalhead .x{min-width:40px;height:40px;padding:0;border:none;border-radius:50%;background:#ffffff18!important;color:white!important}
 .public-video-player [hidden],.public-video-player.score-off .live-scoreboard,
 .public-video-player.video-connected :is([data-retry],p),.public-video-player:not(.video-wide) .video-tools [data-dismiss]{display:none!important}
 .public-video-player [role=status]:not(:empty){margin:10px 0 0;color:#d7e0d2;font-size:13px}

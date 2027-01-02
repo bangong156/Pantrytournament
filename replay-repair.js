@@ -62,7 +62,7 @@ export function mountReplayRepairs(host,{active,call,canRepair,event}){
     if(lastUpload){
       const current=rows.find(r=>r.session_id===lastUpload.session_id);
       if(!current||current.status==='failed'){
-        message.textContent=lastUpload.match_code+' · '+(current?'Chưa xử lý được video. Hãy giữ tệp gốc.':'Đã gửi tệp. Hãy kiểm tra mục Xem lại của trận.');
+        message.textContent=lastUpload.match_code+' · '+(current?'Chưa xử lý được video. Hãy giữ tệp gốc.':'Đã gửi tệp. Hãy kiểm tra nút Xem Video của trận.');
         lastUpload=null;
       }
     }
