@@ -1,5 +1,4 @@
 import {knockoutStages,knockoutLabel,sourceLabel} from './knockout-engine.js'
-import './guest-cup.css'
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>'&#'+ch.charCodeAt(0)+';')
 const icons={
  home:'M3 10 12 3l9 7v11h-6v-8H9v8H3z',
@@ -38,6 +37,23 @@ export function guestRounds({bracket,matches,teamMap},renderCard,tree=''){
  ${rows.map(({stage,games})=>`<div data-round-panel="${esc(stage)}" hidden>${split?section(games.filter(m=>!isB(m)),'Seri A')+section(games.filter(isB),'Seri B'):section(games,esc(knockoutLabel(stage)))}</div>`).join('')}`
 }
 
+function standingsTeam(c,row){
+ const roster=c.members[row.id]
+ const players=roster?.length?roster:String(row.name||'').split(' - ')
+ const profiles=c.portraits?.get(row.id)
+ const faces=players.slice(0,2).map((name,index)=>{
+  const profile=profiles?.[index]
+  const url=profile?.player_name===name?profile?.avatar_url:null
+  const photo=typeof url==='string'&&url.startsWith('https://')
+   ?`<img src="${esc(url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:''
+  const initial=String(name).trim().split(/\s+/).pop()[0]?.toUpperCase()
+  return `<span class="roster-portrait">${esc(initial)}${photo}</span>`
+ }).join('')
+ const title=players.length===2&&players.join(' - ')===row.name
+  ?players.map(esc).join('<span class="gc-partner-separator"> - </span>'):esc(row.name)
+ return `<span class="gc-team"><span class="gc-faces" aria-hidden="true">${faces}</span><span>${title}</span></span>`
+}
+
 function schedule(c,tab,fixtures){
  const groups=c.groups.slice()
  if(tab==='matches'&&c.bracket.length)groups.push({id:null,name:'Knockout'})
@@ -49,12 +65,19 @@ function schedule(c,tab,fixtures){
   const games=c.matches.filter(m=>g.id?m.group_id===g.id:m.stage!=='group')
   const courts=[...new Set(games.map(m=>m.court_number).filter(Boolean))].sort((a,b)=>a-b)
   const played=games.filter(m=>m.status==='completed').length
-  const table=rows.length?`<div class="gc-list"><div class="gc-line"><span>Đội</span><span>T</span><span>B</span><span>HS</span><span>Hạng</span></div>${rows.map((r,index)=>{
-   const players=c.members[r.id]?.length?c.members[r.id]:String(r.name||'').split(' - ')
-   const initials=players.slice(0,2).map(p=>`<i>${esc(String(p).trim().split(/\s+/).pop()[0]?.toUpperCase())}</i>`).join('')
-   return `<button class="gc-line ${played&&index<2?'gc-leader':''}" data-public-team="${esc(r.id)}"><span><span class="gc-initials" aria-hidden="true">${initials}</span>${esc(r.name)}</span><span>${r.w}</span><span>${r.l}</span><span>${r.diff>0?'+':''}${r.diff}</span><b>${played?index+1:'–'}</b><span aria-hidden="true">›</span></button>`
-  }).join('')}</div><small>T thắng · B thua · HS hiệu số</small>`:''
-  return `<section data-group-panel="${esc(g.id||'ko')}" class="gc-panel" hidden><h2>${esc(g.id?label(g):g.name)}</h2><p>${played}/${games.length} trận${courts.length?' · Sân '+esc(courts.join(', ')):''}</p>${table}${fixtures[i]||(!table?'<p>Chưa có đội.</p>':'')}</section>`
+  const heading=`<h2>${esc(label(g))}</h2><p>${played}/${games.length} trận${courts.length?' · Sân '+esc(courts.join(', ')):''}</p>`
+  const table=rows.length?`<div class="gc-list" role="group" aria-label="Xếp hạng ${esc(label(g))}">
+   <div class="gc-list-top">${icon('rank')}${heading}</div>
+   <div class="gc-line"><span>Đội</span><span>T</span><span>B</span><span>HS</span><span>Hạng</span></div>
+   ${rows.map((r,index)=>{
+    const rank=played?index+1:'–'
+    return `<button class="gc-line" data-rank="${rank}" data-public-team="${esc(r.id)}" aria-label="${esc(r.name)}, ${r.w} thắng, ${r.l} thua, hiệu số ${r.diff}${played?', hạng '+rank:''}">
+     ${standingsTeam(c,r)}<span>${r.w}</span><span>${r.l}</span><span>${r.diff>0?'+':''}${r.diff}</span><b>${rank}</b><span aria-hidden="true">›</span>
+    </button>`
+   }).join('')}
+   <small><b>T</b> thắng · <b>B</b> thua · <b>HS</b> hiệu số</small>
+  </div>`:''
+  return `<section data-group-panel="${esc(g.id)}" class="gc-panel" hidden>${table||heading}${fixtures[i]||(!table?'<p>Chưa có đội.</p>':'')}</section>`
  }).join('')
 }
 

@@ -31,6 +31,7 @@ import './style.css'
 import './mobile.css'
 import pantryLogo from './assets/the-pantry-logo.png'
 import {cupView,bindCup,showVideoGames,guestRounds} from './guest-cup.js'
+import './guest-cup.css'
 const pantryLogoMarkup=(className)=>`<img class="pantry-logo ${className}" src="${pantryLogo}" alt="The Pantry">`
 const supabase=createClient('https://duuklzzxpegptsarcbqq.supabase.co','sb_publishable_FmGKX67AD3M4QvCuL3dSyg_w0X5vIX9',{global:{fetch:organizerFetch(()=>String(profile?.role||'').toLowerCase(),()=>setTimeout(()=>organizerBlocked(),0))}})
 const app=document.querySelector('#app'); let activeEvent=null, tournamentEvents=[], session=null, profile=null, currentTournament=null, liveTimer=null, liveView=null, liveBusy=false, renderEpoch=0, discoveryTimer=null;
@@ -237,7 +238,7 @@ async function publicTournament(tid,tab='matches',eventId=null,detail=null,recen
   supabase.rpc('public_event_roster',{p_event_id:db.event.id}),
   supabase.from('tournament_info').select('poster_path,registration_url').eq('tournament_id',tid).maybeSingle(),
   ]),
-  tab==='teams'?(cached?.portraits??loadTeamProfiles(db.event.id)):cached?.portraits,
+  cached?.portraits??(tab==='matches'?standingsProfiles(db.event.id):tab==='teams'?loadTeamProfiles(db.event.id):undefined),
   tab==='overview'?(cached?.signupIds??openTournamentIds()):cached?.signupIds
  ]);
  const [{data:t},{data:rawGroups,error:groupsError},{data:teams,error:teamsError},{data:matches,error:matchesError},{data:assignments,error:linkError},{data:awards},{data:roster,error:rosterError},{data:cupInfo}]=results;
@@ -273,7 +274,8 @@ async function publicTournament(tid,tab='matches',eventId=null,detail=null,recen
   fixtures,content:publicHubContent(tab,context),summary:summaryText(context.teams,context.groups,context.matches,t.format),
   state:!teamsError&&!matchesError?eventState(context.matches):'',problem:teamsError||groupsError||matchesError||linkError});
  bindCup(previous,same?oldCup.querySelector('[data-round][aria-pressed=true]')?.dataset.round:null);
- if(tab==='teams'){bindPortraitFallbacks(app);bindPairAppeals(app,supabase,context,db.event.id)}
+ if(tab==='matches'||tab==='teams')bindPortraitFallbacks(app);
+ if(tab==='teams')bindPairAppeals(app,supabase,context,db.event.id);
  bindAwardExports(app,t.name,activeEvent.name,awardSections);
 
 
@@ -344,6 +346,15 @@ async function loadTeamProfiles(eventId){
   portraits.get(row.team_id)[row.member_index-1]=row;
  }
  return portraits;
+}
+
+// Scores refresh every 15 seconds. Reuse the current event's portraits across polls.
+let lastStandingsProfiles;
+function standingsProfiles(eventId){
+ if(lastStandingsProfiles?.eventId!==eventId||Date.now()>=lastStandingsProfiles.expires){
+  lastStandingsProfiles={eventId,expires:Date.now()+120000,profiles:loadTeamProfiles(eventId).catch(()=>new Map())};
+ }
+ return lastStandingsProfiles.profiles;
 }
 
 function rosterMembers(names,profiles,ratings,labels=names.map(esc),sources=null){
