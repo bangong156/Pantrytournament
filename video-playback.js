@@ -46,8 +46,7 @@ function downloadControl(clip,label){
     url.searchParams.set('filename',name);
     control.href=url.href;
     control.download=name+'.mp4';
-    control.target='_blank';
-    control.rel='noopener noreferrer';
+    control.referrerPolicy='no-referrer';
   }else{
     control.type='button';
     control.disabled=true;

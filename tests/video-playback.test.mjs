@@ -124,6 +124,8 @@ test('each replay has its own play and download pair, with no download while the
   assert.equal(download['aria-label'],'Tải xuống · A01 · 1');
   assert.equal(download.href,'https://customer-test.cloudflarestream.com/'+'a'.repeat(32)+'/downloads/default.mp4?filename=Giaipantry-A01-1-11111111');
   assert.equal(download.download,'Giaipantry-A01-1-11111111.mp4');
+  assert.notEqual(download.target,'_blank');
+  assert.equal(download.referrerPolicy,'no-referrer');
   recordings[0].download_ready=true;
   await b.tick(30000);
   const next=b.slot.children[0].children[1];
