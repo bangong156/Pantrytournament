@@ -17,7 +17,7 @@ import { rankGroupRows } from './group-ranking.js'
 import { mountRefereeTimeouts } from './referee-timeouts.js'
 import {deskLogin,rememberDesk,matchPassButton} from './referee-desk.js'
 import { mountOperations, readinessBadge } from './operations.js'
-import { ORGANIZER_EXPIRED, organizerFetch, organizerValid, organizerManages } from './organizer-access.js'
+import { ORGANIZER_EXPIRED, organizerFetch, organizerValid, organizerManages, budgetStorageKey } from './organizer-access.js'
 import { renderManagedKnockout, publicBracket, bindPublicKnockoutReferee } from './knockout-ui.js'
 import { courtLabel, courtOptions, assignCourt, courtConflictMessage, refereeCourtPicker, mountGroupCourt } from './match-courts.js'
 import { validMatches, nextMatch, matchStatus, summaryText, eventState } from './spectator.js'
@@ -44,6 +44,7 @@ async function loadOrganizerState(){
 }
 function organizerBlocked(message=ORGANIZER_EXPIRED){
  if(!isOrganizer())return;
+ syncBudgetAccess(null);
  stopLive();renderEpoch++;managementTournamentId=null;
  app.innerHTML=`<main class="wrap"><h1>GIẢI CỦA TÔI</h1><p role="alert">${esc(message)}</p><button id="organizerRetry">Kiểm tra lại quyền</button><button class="ghost" id="organizerPublic">Xem giải công khai</button><button class="ghost" id="organizerLogout">Đăng xuất</button></main>`;
  document.querySelector('#organizerRetry').onclick=dashboard;
@@ -666,6 +667,7 @@ async function dashboard(){
  if(isOrganizer()){
   try{await loadOrganizerState();if(epoch!==renderEpoch)return;if(!organizerValid(organizerState))return organizerBlocked();}
   catch(error){return organizerBlocked(error.message)}
+  syncBudgetAccess(session);
   watchOrganizerAccess();
  }
  let query=supabase.from('tournaments').select('*').order('start_date',{ascending:false});
@@ -2074,23 +2076,25 @@ async function slotsModal(t){
 document.querySelector('#guideLineButton').onclick=async()=>{const {openGuideLine}=await import('./guide-line.js');openGuideLine()};
 const budgetDialog = document.querySelector('#budgetDialog');
 const budgetButton = document.querySelector('#budgetButton');
+const budgetFrame = budgetDialog.querySelector('iframe');
 function syncBudgetAccess(current){
-  const allowed = !!current?.user?.id && current.user.id === profile?.id && profile.role?.toLowerCase() === 'admin';
-  budgetButton.hidden = !allowed;
-  budgetButton.style.display = allowed ? '' : 'none';
-  if (!allowed) {
+  const key = budgetStorageKey(current,profile,organizerState);
+  budgetButton.hidden = !key;
+  budgetButton.style.display = key ? '' : 'none';
+  if (!key || budgetFrame.dataset.costKey !== key) {
     if (budgetDialog.open) budgetDialog.close();
-    budgetDialog.querySelector('iframe').removeAttribute('src');
+    budgetFrame.removeAttribute('src');
+    if (key) budgetFrame.dataset.costKey = key;
+    else delete budgetFrame.dataset.costKey;
   }
-  return allowed;
+  return !!key;
 }
 supabase.auth.onAuthStateChange((event,current) => {
   if (!current || current.user.id !== profile?.id) syncBudgetAccess(null);
 });
 budgetButton.addEventListener('click', () => {
   if (budgetButton.hidden || !syncBudgetAccess(session)) return;
-  const frame = budgetDialog.querySelector('iframe');
-  if (!frame.hasAttribute('src')) frame.src = frame.dataset.src;
+  if (!budgetFrame.hasAttribute('src')) budgetFrame.src = budgetFrame.dataset.src;
   budgetDialog.showModal();
 });
 document.querySelector('#contactUsButton').onclick=async()=>{const {openContactUs}=await import('./contact-us.js');openContactUs()};

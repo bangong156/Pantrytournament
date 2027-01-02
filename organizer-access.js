@@ -2,6 +2,16 @@ export const ORGANIZER_EXPIRED='Quyền vận hành đã hết hạn hoặc đã
 export const organizerValid=state=>Boolean(state?.valid&&state.account?.is_active);
 export const organizerManages=(state,id)=>organizerValid(state)&&[...(state.owned_ids||[]),...(state.assigned_ids||[])].includes(id);
 
+// Preserve the existing admin settings on this browser. Guests get their own rates.
+export function budgetStorageKey(session,profile,state){
+  const id=session?.user?.id,role=profile?.role?.toLowerCase();
+  if(!id||id!==profile?.id)return null;
+  if(role==='admin')return 'pantry-tournament-costs';
+  if(role!=='organizer'||!organizerValid(state)||state.account.user_id!==id)return null;
+  if(!(Date.parse(state.account.expires_at)>Date.now()))return null;
+  return 'pantry-tournament-costs:organizer:'+id;
+}
+
 // Friendly errors even for existing callers which do not inspect zero-row writes.
 // The database independently enforces authorization; this is only UI feedback.
 export function organizerFetch(getRole,onRevoked){

@@ -71,7 +71,7 @@ const defaultCosts = {
   foodCost: 500000
 };
 const costInputs = Object.keys(defaultCosts);
-const costStorageKey = 'pantry-tournament-costs';
+const costStorageKey = window.frameElement?.dataset.costKey || 'pantry-tournament-costs:standalone';
 function loadCosts() {
   let saved = {};
   try {

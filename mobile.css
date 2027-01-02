@@ -179,3 +179,16 @@
 @media(max-width:767px){
  .public-hub-tabs button.public-hub-tab-active{background:#344326!important;color:#fff!important;box-shadow:none}
 }
+
+/* Keep the six dashboard shortcuts inside the header when the calculator is available. */
+@media(min-width:1051px){
+ body:has(#app > .dashboard-header) #homepageGuide:has(#budgetButton:not([hidden])){
+  width:max-content;padding:0!important
+ }
+}
+@media(min-width:1051px) and (max-width:1365px){
+ body:has(#app > .dashboard-header) #homepageGuide:has(#budgetButton:not([hidden])){
+  display:grid!important;grid-template-columns:repeat(3,max-content)
+ }
+ body:has(#budgetButton:not([hidden])) #app > .dashboard-header{min-height:94px}
+}
