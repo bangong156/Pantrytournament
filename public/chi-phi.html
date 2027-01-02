@@ -6,6 +6,33 @@
 .toggle{display:flex;align-items:center;gap:8px;width:fit-content;margin-bottom:14px}.toggle input{width:18px;height:18px;margin:0;accent-color:#233d2c}.series-group{border:1px solid #dbe2d7;border-radius:12px;padding:12px;margin:0 0 12px;min-width:0}.series-group legend{padding:0 6px;font-weight:750}.series-group .row{padding-bottom:0}.series-b-inputs{grid-template-columns:repeat(2,1fr)}@media(max-width:650px){.series-b-inputs{grid-template-columns:1fr}}
 
 .cost-settings{margin-top:14px;border-top:1px solid #ebefe8;padding-top:12px}.cost-settings summary{cursor:pointer;font-weight:700;color:#233d2c}.cost-settings .inputs{margin-top:12px}.cost-settings button{margin-bottom:0}
+.extras{margin-top:14px}
+.extras-head{display:flex;gap:12px;align-items:baseline;justify-content:space-between}
+.extras-head h2{margin:0}
+.extras-head strong{font-size:19px;color:#284f34;overflow-wrap:anywhere;text-align:right}
+.extra-row{display:grid;align-items:end;grid-template-columns:minmax(0,3fr) minmax(0,2fr) auto;gap:10px;padding-top:14px;margin-top:14px;border-top:1px solid #e3eade}
+.extra-row label{min-width:0}
+.extra-row input{height:44px}
+.extra-row input[aria-invalid=true]{border-color:#b0392b}
+.extra-row small{grid-column:1/-1;margin:0}
+.extras button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;margin:0;font-size:14px}
+.extras svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.extras .remove-cost{color:#9e352b;background:#fff4f2}
+.extras .remove-cost:hover{background:#ffe7e2}
+#addCost{margin-top:14px;color:#233d2c;background:#eef5e6;border:1px solid #c9d9be}
+#addCost:hover{background:#e2efd6}
+@media(max-width:580px){
+ .extra-row{gap:8px;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px}
+ .extra-row input{padding:8px}
+ .extras .remove-cost{padding:0}
+ .remove-cost span{display:none}
+ #addCost{width:100%}
+}
+@media(max-width:380px){
+ .extra-row{grid-template-columns:minmax(0,1fr) 44px}
+ .extra-row label:last-of-type{grid-column:1/-1}
+ .extra-row .remove-cost{grid-area:1/2}
+}
 </style></head><body><main>
 <header><div class="brand">THE PANTRY PICKLEBALL</div><h1>Chi phí làm giải</h1><p>Dự toán doanh thu, chi phí và giải thưởng pickleball.</p></header>
 <div class="cards" aria-live="polite"><div class="card"><span>Doanh thu lệ phí</span><strong id="revenue"></strong></div><div class="card"><span>Chi phí tổ chức</span><strong id="cost"></strong></div><div class="card"><span>Còn lại trước giải thưởng</span><strong id="balance"></strong></div></div>
@@ -34,6 +61,25 @@
 <button type="button" id="resetCosts">Khôi phục mặc định</button>
 </details></section>
 </div>
+<section class="extras" aria-labelledby="extrasTitle">
+<div class="extras-head"><h2 id="extrasTitle">Chi phí khác</h2><strong id="other" aria-live="polite"></strong></div>
+<small>Mỗi khoản tính một lần cho cả giải.</small>
+<div id="extraCosts"></div>
+<template id="extraCostTemplate">
+  <div class="extra-row">
+    <label>Tên chi phí<input type="text" placeholder="Chụp ảnh" autocomplete="off" enterkeyhint="next" required></label>
+    <label>Số tiền (đ)<input type="text" inputmode="numeric" placeholder="500.000" autocomplete="off" enterkeyhint="done" required></label>
+    <button type="button" class="remove-cost" aria-label="Xóa khoản chi" title="Xóa khoản chi">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg><span>Xóa</span>
+    </button>
+    <small class="negative" role="status" hidden></small>
+  </div>
+</template>
+<button type="button" id="addCost" aria-controls="extraCosts">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>Thêm chi phí
+</button>
+<small id="extraStorageError" class="negative" role="status" hidden>Chưa lưu được chi phí khác. Các khoản này vẫn được tính trong lần mở hiện tại.</small>
+</section>
 <section class="reward"><h2>Cân đối giải thưởng</h2><p>Nhập mức thưởng cho mỗi nội dung. Đồng hạng ba có 2 cặp nhận thưởng.</p>
 <label class="toggle"><input id="twoSeries" type="checkbox">2 Seri</label>
 <fieldset class="series-group"><legend id="seriesALabel">Giải thưởng</legend>
@@ -56,7 +102,8 @@
 <div class="row"><span>Còn lại sau giải thưởng</span><strong id="net"></strong></div>
 <div class="note" id="status" role="status"></div>
 </section></main>
-<script>
+<script type="module">
+import {mountExtraCosts} from './extra-costs.js';
 const el = id => document.getElementById(id);
 const format = new Intl.NumberFormat('vi-VN');
 const money = value => format.format(value) + ' đ';
@@ -72,6 +119,7 @@ const defaultCosts = {
 };
 const costInputs = Object.keys(defaultCosts);
 const costStorageKey = window.frameElement?.dataset.costKey || 'pantry-tournament-costs:standalone';
+const extras = mountExtraCosts(costStorageKey, render);
 function loadCosts() {
   let saved = {};
   try {
@@ -107,7 +155,8 @@ function budget() {
     referees: Math.round(refereeCount * eventHours * refereeRate) * events,
     court: value('courtCost') * events,
     medals: value('medalsCost') * events,
-    food: value('foodCost')
+    food: value('foodCost'),
+    other: extras.total
   };
   const cost = Object.values(costs).reduce((total, amount) => total + amount, 0);
   return {events, pairs, revenue, costs, cost, balance: revenue - cost};
@@ -132,14 +181,18 @@ function render() {
   el('refereeBreakdown').textContent = invalidCosts ? '' :
     format.format(value('refereeCount')) + ' trọng tài × ' +
     format.format(el('eventHours').valueAsNumber) + ' giờ × ' + money(value('refereeRate')) + ' / nội dung';
-  const invalid = invalidCosts || activeInputs.some(id => {
+  const invalidBase = invalidCosts || activeInputs.some(id => {
     const field = el(id);
     return !field.validity.valid || (!field.value && ['fee','pairs','events'].includes(id));
   });
+  const invalidExtras = extras.invalid;
+  const invalid = invalidBase || invalidExtras;
   const amounts = {revenue, cost, balance, seriesATotal, seriesBTotal, payout, net, ...costs};
   Object.entries(amounts).forEach(([id, amount]) => {
-    el(id).textContent = invalid ? '—' : money(amount);
-    el(id).classList.toggle('negative', !invalid && amount < 0);
+    const unavailable = id === 'other' ? invalidExtras :
+      invalidBase || (invalidExtras && ['cost','balance','net'].includes(id));
+    el(id).textContent = unavailable ? '—' : money(amount);
+    el(id).classList.toggle('negative', !unavailable && amount < 0);
   });
   const invalidEntries = ['fee','pairs','events'].some(id => !el(id).value || !el(id).validity.valid);
   el('entries').textContent = invalidEntries ? 'Nhập số nguyên trong phạm vi hợp lệ.' :
